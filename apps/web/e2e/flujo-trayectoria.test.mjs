@@ -31,11 +31,11 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     await page.getByRole('link', { name: 'Consultar trayectoria GPS de jornada' }).click();
     await page.getByRole('heading', { name: 'Trayectoria GPS de jornada' }).waitFor();
   };
-  const selector = () => page.locator('select').filter({ has: page.locator('option', { hasText: 'Seleccione una jornada' }) });
-  // BD compartida: la jornada puede no estar en la primera página; se reabre el listado (página 0) y se avanza con la paginación real.
+  // BD compartida: la jornada puede no estar en la primera página. Se reabre el listado (página 0) y el ayudante espera la carga
+  // y avanza con la paginación real hasta el identificador exacto.
   const elegir = async id => {
-    if (await selector().locator(`option[value="${id}"]`).count() > 0) await selector().selectOption(id);
-    else { await abrir(); await elegirJornadaPaginada(page, 'Jornada autorizada', 'Más jornadas', id); }
+    await abrir();
+    await elegirJornadaPaginada(page, 'Jornada autorizada', 'Más jornadas', id);
     await page.getByText(`Jornada: ${id}`, { exact: false }).waitFor();
   };
   const filas = () => page.locator('tbody tr');
