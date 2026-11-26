@@ -56,7 +56,8 @@ function Detalle({ token, id, vencer }: { token: string; id: string; vencer: (m?
       if (a.signal.aborted) return false;
       setAviso('Respuesta registrada. No equivale a verificación municipal.'); setRevision(n => n + 1); return true;
     } catch (e) {
-      if (!a.signal.aborted) { fallo(e); if (e instanceof ErrorActuacion && e.estado === 400) throw e; }
+      // 400/409 son rechazos definitivos: se liberan los datos para corregirlos. Solo un resultado incierto (red, 5xx) conserva la solicitud.
+      if (!a.signal.aborted) { fallo(e); if (e instanceof ErrorActuacion && (e.estado === 400 || e.estado === 409)) throw e; }
       return false;
     } finally { peticiones.current.delete(a); if (!a.signal.aborted) setOcupado(false); }
   }
@@ -98,7 +99,7 @@ function FormularioRespuesta({ datos, ocupado, enviar }: { datos: DetalleEmpresa
       observaciones: f.get('observaciones'), evidenciaDeclarada: f.get('soporte'), evidenciasReferenciadas: f.getAll('evidencia') };
     setPendiente(solicitud);
     try { if (await enviar(solicitud)) { setPendiente(null); form.reset(); } }
-    catch { setPendiente(null); } // Solo rechazo 400 confirmado: permite corregir el contrato.
+    catch { setPendiente(null); } // Rechazo definitivo (400/409): permite corregir con una solicitud nueva.
   }
   return <form onSubmit={registrar}><h3>Comunicar atención empresarial</h3>
     <fieldset disabled={ocupado || !!pendiente}>
