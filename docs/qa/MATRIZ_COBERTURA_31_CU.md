@@ -629,6 +629,8 @@ CI `a05daf4`: Engineering foundation (run 45877763251) **PASS** (`RespuestaEmpre
 
 Verificado (local, 2026-11-26): `AdministracionCuentasIT` 6/6 y variante con rol no propietario 6/6 (JWT, REST, PostgreSQL aislado); `ProvisionCuentasSinteticaIT` 1/1; `AdministracionCuentasNavegadorIT` 1/1 (Chromium real, dos contextos de navegador, REST real, JWT); regresión `BitacoraEventosIT` 4/4; `verify -Ppostgres-integration` completo: integración 330/330 en 75 clases (2 omitidas: dispositivo físico). Logs: los informes de estas pruebas y el log completo de la regresión no contienen las contraseñas sintéticas ni hashes BCrypt (búsqueda sin coincidencias). Configuración normal: `gamw.administracion.provision-manual-habilitada=false`. El alta se ejercitó solo en `ProvisionCuentasSinteticaIT` con la referencia «PRUEBA-SINTETICA (no institucional, D1/PENDING-12)»; no se crearon roles, permisos ni políticas.
 
+CI `93288cc`: Engineering foundation (run 45882519572) **PASS** (`AdministracionCuentasIT` y `ProvisionCuentasSinteticaIT` en `-Dit.test`, la variante no propietaria por `*EjecucionNoPropietariaIT`); Browser E2E (45882519541) **PASS** (`AdministracionCuentasNavegadorIT` en `-Dtest`).
+
 **Defecto corregido (probado antes de corregir):** un fallo de base de datos al cambiar el nombre o desactivar una cuenta no tenía manejador y llegaba a `/error`, cerrado por la seguridad (403 «sin facultad» en producción). Ahora responde **503**, sin cambio ni auditoría (`ManejadorErroresAdministracion`, mismo patrón que §28/§30).
 
 | Criterio | Estado | Evidencia |
