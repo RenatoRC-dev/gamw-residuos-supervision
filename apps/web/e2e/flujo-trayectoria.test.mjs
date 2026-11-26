@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { elegirJornadaPaginada } from './paginacion.mjs';
 
 // Únicamente vía TrayectoriaMunicipalNavegadorIT. CU-16 (A3): trayectoria GPS histórica de una jornada con JWT y permiso municipal
 // TRAYECTORIA_JORNADA_CONSULTAR. Los intervalos sin muestras NO acreditan recorrido; la línea inferida está apagada por defecto.
@@ -31,9 +32,10 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     await page.getByRole('heading', { name: 'Trayectoria GPS de jornada' }).waitFor();
   };
   const selector = () => page.locator('select').filter({ has: page.locator('option', { hasText: 'Seleccione una jornada' }) });
+  // BD compartida: la jornada puede no estar en la primera página; se reabre el listado (página 0) y se avanza con la paginación real.
   const elegir = async id => {
-    await page.waitForFunction(i => [...document.querySelectorAll('option')].some(o => o.value === i), id);
-    await selector().selectOption(id);
+    if (await selector().locator(`option[value="${id}"]`).count() > 0) await selector().selectOption(id);
+    else { await abrir(); await elegirJornadaPaginada(page, 'Jornada autorizada', 'Más jornadas', id); }
     await page.getByText(`Jornada: ${id}`, { exact: false }).waitFor();
   };
   const filas = () => page.locator('tbody tr');
