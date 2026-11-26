@@ -623,6 +623,8 @@ Observación de este corte, resuelta en §33: el formulario de respuesta de la e
 
 Verificado (local, 2026-11-26): `RespuestaEmpresaNavegadorIT` 1/1 (Chromium real, REST real, JWT, concesión por periodo; 409, 503 y fallo de red simulados en la red del navegador): 4 envíos (409 → solicitud nueva; 503 y red → misma solicitud; reintento real) dejan **una** respuesta con el autor A4 y la fecha declarada en Bolivia, sin verificación municipal ni fiscalización, y la solicitud municipal intacta; el operador de otro periodo no ve la acción. `RespuestaEmpresaIT` 3/3 y variante no propietaria 3/3 (409 real por otro contenido u otro actor, 4 réplicas concurrentes = una respuesta, 503 sin rastro y reintento idempotente, otro periodo/municipal/conductor 403, revocar `CORRECTIVA_RESPONDER` sobre el mismo token: 403 y `puedeResponder=false`). Regresión: `VerificacionCorrectivaIT` 5/5, `FlujoMunicipalNavegadorIT` 1/1 (fase 1b de CU-22), web `tsc` y vitest 75/75. CU-22 se mantiene IMPLEMENTED (técnico, no aceptado); estados, plazos y adjuntos siguen siendo institucionales (PENDING-07).
 
+CI `a05daf4`: Engineering foundation (run 45877763251) **PASS** (`RespuestaEmpresaIT` en `-Dit.test`, la variante no propietaria por `*EjecucionNoPropietariaIT`); Browser E2E (45877763293) **PASS** (`RespuestaEmpresaNavegadorIT` en `-Dtest`).
+
 ## 9. Distinción final
 
 Los 10 CU «IMPLEMENTED» (01, 04, 05, 06, 07, 11, 12, 22, 24, 29) lo son en sentido **técnico**. Ningún CU tiene aceptación institucional; GPS físico, batería y comportamiento por fabricante siguen **PENDING** (QA en dispositivo real).
