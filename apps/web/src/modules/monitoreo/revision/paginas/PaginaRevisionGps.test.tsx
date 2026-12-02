@@ -25,7 +25,7 @@ const resultado = (jornadaId: string, estado: string): RevisionGps => ({
 });
 const abrir = () => render(<MemoryRouter><PaginaRevisionGps /></MemoryRouter>);
 const enviar = (jornada: string) => {
-  fireEvent.change(screen.getByLabelText('Jornada UUID'), { target: { value: jornada } });
+  fireEvent.change(screen.getByLabelText('Referencia de jornada'), { target: { value: jornada } });
   fireEvent.click(screen.getByRole('button', { name: 'Revisar muestras recibidas' }));
 };
 beforeEach(() => { pendientes.length = 0; sesion.valor.sesion = { tokenAcceso: 't1', usuarioId: 'u' }; sesion.valor.cerrar.mockReset(); });
@@ -34,7 +34,7 @@ it('cambiar la jornada cancela la consulta pendiente y su respuesta tardía no a
   abrir();
   enviar('jornada-A');
   expect(pendientes).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText('Jornada UUID'), { target: { value: 'jornada-B' } });
+  fireEvent.change(screen.getByLabelText('Referencia de jornada'), { target: { value: 'jornada-B' } });
   expect(pendientes[0].signal.aborted).toBe(true);
   await act(async () => pendientes[0].resolver(resultado('jornada-A', 'ESTADO_DE_A')));
   expect(screen.queryByText('ESTADO_DE_A')).toBeNull();
@@ -71,7 +71,7 @@ it('entre dos envíos rápidos solo se muestra el último, aunque el primero res
 it('un error tardío de una consulta obsoleta no se muestra', async () => {
   abrir();
   enviar('jornada-A');
-  fireEvent.change(screen.getByLabelText('Jornada UUID'), { target: { value: 'jornada-B' } });
+  fireEvent.change(screen.getByLabelText('Referencia de jornada'), { target: { value: 'jornada-B' } });
   await act(async () => pendientes[0].rechazar(new ErrorRevisionGps('No dispone del permiso específico para esta revisión.', 403)));
   expect(screen.queryByRole('alert')).toBeNull();
 });

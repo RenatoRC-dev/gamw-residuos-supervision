@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio, esComprobacionDeAcceso } from './navegacion.mjs';
 
 // Únicamente vía DesviosDetencionesNavegadorIT. CU-19 (A3): separaciones respecto de la RutaVersion histórica y detenciones CANDIDATAS, con JWT y permiso
 // municipal GPS_DESVIOS_REVISAR. Umbrales provisionales explícitos. Nada de esto es fraude, vehículo detenido, recolección omitida, sanción ni cumplimiento.
@@ -22,8 +23,10 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -32,12 +35,13 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     await page.getByLabel('Revisión').selectOption('desvios');
   };
   const revisar = async jornada => {
-    await page.getByLabel('Jornada UUID').fill(jornada);
-    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && r.url().includes('/desvios'));
+    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
+    await page.getByLabel('Referencia de jornada').fill(jornada);
+    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && r.url().includes('/desvios') && !esComprobacionDeAcceso(r.url()));
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     return (await respuesta).status();
   };
-  const tipos = () => page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.children[0].textContent).sort());
+  const tipos = () => page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.tipo).sort());
   try {
     await page.goto(new URL('/acceso', base).href);
     await ingresar(d.revisor);
@@ -48,11 +52,11 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
 
     // ---- Jornada con separaciones, una detención candidata y falsos candidatos rechazados ----
     assert.equal(await revisar(d.j.principal), 200);
-    await page.getByRole('heading', { name: 'REVISION_TECNICA' }).waitFor();
+    await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
     await page.locator('tbody tr').first().waitFor();
     assert.deepEqual(await tipos(), d.esperados, 'Solo las señales esperadas: sin detenciones por huecos, duplicados, baja precisión, dispersión o poco tiempo.');
-    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.children[1].textContent))) assert.equal(e, 'POR_REVISAR');
-    const fila = t => page.locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${t}$`) }) });
+    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.estado))) assert.equal(e, 'POR_REVISAR');
+    const fila = t => page.locator(`tbody tr[data-tipo="${t}"]`);
     const detencion = fila('DETENCION_CANDIDATA');
     await detencion.getByText('200 s', { exact: false }).waitFor();
     await detencion.getByText(`${d.detencion.desde}`, { exact: false }).waitFor();
@@ -69,21 +73,22 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
 
     // ---- Cero candidatos ----
     assert.equal(await revisar(d.j.sinCandidatos), 200);
-    await page.getByRole('heading', { name: 'REVISION_TECNICA' }).waitFor();
+    await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
     await page.getByText('Sin señales listadas bajo estos parámetros; no certifica continuidad, autenticidad ni ausencia de detenciones.').waitFor();
 
     // ---- Cero y una muestra: insuficiente, no «revisión parcial» ----
     for (const j of [d.j.cero, d.j.una]) {
       assert.equal(await revisar(j), 200);
-      await page.getByRole('heading', { name: 'EVIDENCIA_INSUFICIENTE' }).waitFor();
+      await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE"]').waitFor();
     }
 
     // ---- Parámetro inválido: sin petición; jornada inexistente ----
     await page.getByLabel('Radio técnico de agrupación (m)').fill('0');
     let revisiones = 0;
-    const contarRevision = r => { if (r.url().includes('/api/revision-gps/')) revisiones++; };
+    const contarRevision = r => { if (r.url().includes('/api/revision-gps/') && !esComprobacionDeAcceso(r.url())) revisiones++; };
     page.on('request', contarRevision);
-    await page.getByLabel('Jornada UUID').fill(d.j.principal);
+    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
+    await page.getByLabel('Referencia de jornada').fill(d.j.principal);
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     assert.equal(await page.locator('form').evaluate(f => f.checkValidity()), false);
     assert.equal(revisiones, 0, 'Umbral inválido: sin petición.');
@@ -106,7 +111,7 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     await contextoIncidencias.getByText(d.incidencia, { exact: false }).waitFor();
     await contextoIncidencias.getByText('no se asocian automáticamente a las señales ni explican, justifican o excusan una separación o detención', { exact: false }).waitFor();
     assert.deepEqual(await tipos(), d.esperados, 'El contexto no modifica ni suprime señales.');
-    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.children[1].textContent))) assert.equal(e, 'POR_REVISAR');
+    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.estado))) assert.equal(e, 'POR_REVISAR');
     assert.equal(await revisar(d.j.sinCandidatos), 200);
     await page.getByRole('region', { name: 'Incidencias registradas de la jornada' }).getByText('Sin incidencias registradas para esta jornada; no se infiere ninguna causa.').waitFor();
     assert.deepEqual(mutaciones, [], 'Solo lecturas.');
@@ -116,10 +121,12 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
       await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-      await ingresar(nombre);
-      await abrir();
-      assert.equal(await revisar(d.j.principal), 403, `${nombre} sin acceso.`);
-      await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+      const token = await ingresar(nombre);
+      // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin formulario ni datos.
+      assert.ok(await sinEnlaceEnInicio(page, 'Revisar evidencia GPS'), `${nombre}: sin acceso ofrecido.`);
+      await irA(page, '/revision-gps');
+      await esperarSinAutorizacion(page);
+      assert.equal(await estadoApi(page, base, token, `/api/revision-gps/jornadas/${d.j.principal}/desvios`), 403, `${nombre} sin acceso.`);
       assert.equal(await page.locator('section[aria-label="Resultado técnico de revisión"]').count(), 0);
     }
     assert.deepEqual(errores, [], 'Sin errores de página.');

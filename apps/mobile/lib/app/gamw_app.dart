@@ -9,10 +9,31 @@ class GamwApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'GAMW',
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF075F4B)),
+      title: 'CiviTraza',
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF075640),
+          primary: const Color(0xFF075640),
+          secondary: const Color(0xFF0D7965),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF5F8F7),
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+          filled: true,
+          fillColor: Colors.white,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ),
+      ),
       home: Scaffold(
-        appBar: AppBar(title: const Text('GAMW · Ejecución operativa')),
+        appBar: AppBar(title: const Text('CiviTraza · Mi jornada')),
         body: SafeArea(
           child: Padding(
             padding: EdgeInsets.all(24),

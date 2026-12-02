@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
+import { pestana } from './interfaz.mjs';
 
 // CU-06 / RF-04. Catálogos y registros sintéticos propios; sin informes, logs ni capturas.
 test('Slice 2B: un vehículo conserva sus vínculos A → B → A', { timeout: 120000 }, async () => {
@@ -31,11 +32,15 @@ test('Slice 2B: un vehículo conserva sus vínculos A → B → A', { timeout: 1
     await page.getByRole('status').filter({ hasText: vehicular ? 'Cambios vehiculares guardados.' : 'Cambios guardados.' }).waitFor();
     return datos;
   }
+  // UX-02.1: formularios bajo pedido y pestañas de la empresa seleccionada.
+  const abrir = boton => page.getByRole('button', { name: boton, exact: true }).click();
   try {
     await page.goto('http://127.0.0.1:5173/operadores');
+    await abrir('Nueva empresa');
     await page.getByLabel('Razón social', { exact: true }).fill(nombreA);
     const empresaA = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201, false);
     empresas.push(empresaA.id);
+    await pestana(page, 'Vehículos');
     const seccion = page.getByRole('region', { name: 'Vehículos de la empresa', exact: true });
     await seccion.getByText('Crear marca, modelo o tipo necesario para el registro', { exact: true }).click();
     await page.getByLabel('Nombre de marca', { exact: true }).fill(`Marca sintética ${marca}`);
@@ -51,6 +56,7 @@ test('Slice 2B: un vehículo conserva sus vínculos A → B → A', { timeout: 1
     tipos.push(tipo.id);
 
     const placa = `001-${marca}`;
+    await abrir('Registrar vehículo');
     await page.getByLabel('Placa', { exact: true }).fill(placa);
     await page.getByLabel('Año', { exact: true }).fill('2026');
     await page.getByLabel('Capacidad de carga (kg)').fill('1050.125');
@@ -89,14 +95,19 @@ test('Slice 2B: un vehículo conserva sus vínculos A → B → A', { timeout: 1
     assert.equal((await guardar('Desactivar vehículo', `/vehiculos/${vehiculo.id}/estado`, 'PATCH', 200)).activo, false);
     assert.equal((await guardar('Activar vehículo', `/vehiculos/${vehiculo.id}/estado`, 'PATCH', 200)).activo, true);
 
+    await abrir('Nueva empresa');
     await page.getByLabel('Razón social', { exact: true }).fill(nombreB);
     const empresaB = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201, false);
     empresas.push(empresaB.id);
+    await pestana(page, 'Vehículos');
+    await abrir('Vincular un vehículo');
     await page.getByLabel('Vehículo del vínculo', { exact: true }).selectOption(vehiculo.id);
     await page.getByLabel('Inicio del vínculo vehicular').fill('2028-01-01');
     const segundo = await guardar('Vincular vehículo', `/empresas-operadoras/${empresaB.id}/vehiculos`, 'POST', 201);
     assert.equal(segundo.vehiculoId, vehiculo.id); assert.notEqual(segundo.id, primero.id);
     await page.getByRole('row').filter({ hasText: nombreA }).getByRole('button', { name: 'Seleccionar empresa', exact: true }).click();
+    await pestana(page, 'Vehículos');
+    await abrir('Vincular un vehículo');
     await page.getByLabel('Vehículo del vínculo', { exact: true }).selectOption(vehiculo.id);
     await page.getByLabel('Inicio del vínculo vehicular').fill('2029-01-01');
     const tercero = await guardar('Vincular vehículo', `/empresas-operadoras/${empresaA.id}/vehiculos`, 'POST', 201);
@@ -107,6 +118,7 @@ test('Slice 2B: un vehículo conserva sus vínculos A → B → A', { timeout: 1
     assert.equal((await leer('/vehiculos')).filter(v => v.id === vehiculo.id).length, 1);
     await page.reload();
     await page.getByRole('row').filter({ hasText: nombreA }).getByRole('button', { name: 'Seleccionar empresa', exact: true }).click();
+    await pestana(page, 'Vehículos');
     await page.getByRole('region', { name: 'Vehículos de la empresa', exact: true }).getByRole('button', { name: 'Editar cierre vehicular', exact: true }).nth(1).waitFor();
     assert.deepEqual(await leer(`/empresas-operadoras/${empresaA.id}/vehiculos`), historialA);
     assert.deepEqual(errores, []);

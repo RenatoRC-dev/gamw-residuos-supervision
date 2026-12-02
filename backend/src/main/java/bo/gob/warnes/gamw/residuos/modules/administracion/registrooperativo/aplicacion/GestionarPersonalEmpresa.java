@@ -41,6 +41,10 @@ public class GestionarPersonalEmpresa {
     public DetallePersonal crear(UUID empresaId, UUID personaId, LocalDate fechaInicio, LocalDate fechaFin, boolean activo, List<UUID> funcionOperativaIds) {
         empresas.buscar(empresaId,true);
         personas.obtener(personaId);
+        if (repositorio.personal(empresaId).stream().anyMatch(v -> v.personaId().equals(personaId)
+                && v.fechaInicio().equals(fechaInicio) && java.util.Objects.equals(v.fechaFin(),fechaFin) && v.activo()==activo)) {
+            throw new ModificacionHistoricaIncompatible("Esta incorporación ya existe. Revise el vínculo registrado.");
+        }
         var ahora = Instant.now().truncatedTo(ChronoUnit.MICROS);
         var vinculo = new VinculoPersonaEmpresa(UUID.randomUUID(),personaId,empresaId,fechaInicio,fechaFin,activo,ahora,ahora);
         repositorio.insertarVinculo(vinculo);

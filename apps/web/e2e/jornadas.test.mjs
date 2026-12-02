@@ -1,3 +1,4 @@
+import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -61,10 +62,10 @@ test('Slice 3A: programar, reasignar y reprogramar preservando historia', { time
     await page.goto(`${base}/jornadas`);
     await page.getByLabel('Periodo de servicio', { exact: true }).selectOption(periodo.id);
     assert.equal(await page.getByLabel('Empresa del periodo', { exact: true }).innerText(), marca);
-    await page.getByLabel('Ruta de referencia', { exact: true }).selectOption(ruta.ruta.id);
+    await seleccionarReferencia(page, 'Ruta de referencia', ruta.ruta.id);
     await page.getByLabel('Inicio programado', { exact: true }).fill('2026-05-10T20:00:00');
     await page.getByLabel('Fin programado', { exact: true }).fill('2026-05-11T01:00:00');
-    await page.getByLabel('Versión de ruta', { exact: true }).selectOption(ruta.version.id);
+    await seleccionarReferencia(page, 'Versión de ruta', ruta.version.id);
     const j1 = await guardar('Programar jornada', '/jornadas');
     const id1 = j1.jornada.id;
     assert.equal(j1.empresaOperadora.id, empresa.id);
@@ -74,7 +75,7 @@ test('Slice 3A: programar, reasignar y reprogramar preservando historia', { time
     const original = j1.jornada;
 
     await page.getByLabel('Vínculo de vehículo', { exact: true }).selectOption(vinculosVehiculos[0].id);
-    await page.getByLabel('Vínculo de responsable', { exact: true }).selectOption(vinculosPersonas[0].id);
+    await seleccionarReferencia(page, 'Responsable de la jornada', vinculosPersonas[0].id);
     const a1 = await guardar('Asignar recursos', `/jornadas/${id1}/asignaciones`);
     assert.equal(a1.motivoCambio, null);
     const inicioLocal = { eventoClienteId: randomUUID(), asignacionJornadaId: a1.id, capturadoEn: new Date().toISOString() };
@@ -82,7 +83,7 @@ test('Slice 3A: programar, reasignar y reprogramar preservando historia', { time
     assert.deepEqual(await solicitud(`/jornadas/${id1}/ejecucion/inicio`, inicioLocal, 200), inicioRegistrado);
     await page.getByRole('button', { name: 'Reasignar recursos', exact: true }).click();
     await page.getByLabel('Vínculo de vehículo', { exact: true }).selectOption(vinculosVehiculos[0].id);
-    await page.getByLabel('Vínculo de responsable', { exact: true }).selectOption(vinculosPersonas[1].id);
+    await seleccionarReferencia(page, 'Responsable de la jornada', vinculosPersonas[1].id);
     await page.getByLabel('Motivo de reasignación').fill('Cambio sintético de responsable');
     const a2 = await guardar('Confirmar reasignación', `/jornadas/${id1}/reasignaciones`);
     const finLocal = { eventoClienteId: randomUUID(), asignacionJornadaId: a2.id, capturadoEn: new Date().toISOString() };
@@ -98,7 +99,7 @@ test('Slice 3A: programar, reasignar y reprogramar preservando historia', { time
     assert.equal(await page.getByRole('button', { name: 'Finalizar jornada', exact: true }).count(), 0);
     await page.getByRole('button', { name: 'Reasignar recursos', exact: true }).click();
     await page.getByLabel('Vínculo de vehículo', { exact: true }).selectOption(vinculosVehiculos[1].id);
-    await page.getByLabel('Vínculo de responsable', { exact: true }).selectOption(vinculosPersonas[1].id);
+    await seleccionarReferencia(page, 'Responsable de la jornada', vinculosPersonas[1].id);
     await page.getByLabel('Motivo de reasignación').fill('Cambio sintético de vehículo');
     const a3 = await guardar('Confirmar reasignación', `/jornadas/${id1}/reasignaciones`);
     const historia = await solicitud(`/jornadas/${id1}/asignaciones`);
@@ -112,7 +113,7 @@ test('Slice 3A: programar, reasignar y reprogramar preservando historia', { time
     await page.getByRole('button', { name: 'Reprogramar jornada', exact: true }).click();
     await page.getByLabel('Inicio programado', { exact: true }).fill('2026-05-12T20:00:00');
     await page.getByLabel('Fin programado', { exact: true }).fill('2026-05-13T01:00:00');
-    await page.getByLabel('Versión de ruta', { exact: true }).selectOption(ruta.version.id);
+    await seleccionarReferencia(page, 'Versión de ruta', ruta.version.id);
     await page.getByLabel('Motivo de reprogramación').fill('Reprogramación sintética');
     const j2 = await guardar('Confirmar reprogramación', `/jornadas/${id1}/reprogramaciones`);
     assert.notEqual(j2.jornada.id, id1);

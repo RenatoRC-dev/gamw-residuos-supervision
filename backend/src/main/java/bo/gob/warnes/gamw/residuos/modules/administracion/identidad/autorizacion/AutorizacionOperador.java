@@ -15,7 +15,7 @@ public class AutorizacionOperador {
     public void exigirListado(UsuarioAutenticado actor) {
         identidad(actor);
         if(!Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            SELECT EXISTS(SELECT 1 FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
               WHERE u.id=? AND u.activo AND c.permiso='CORRECTIVA_CONSULTAR' AND c.revocado_en IS NULL)
             """,Boolean.class,actor.usuarioId()))) throw new AccessDeniedException("Sin concesión de consulta empresarial.");
     }
@@ -24,7 +24,7 @@ public class AutorizacionOperador {
     public void exigirListadoJornadas(UsuarioAutenticado actor) {
         identidad(actor);
         if(!Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            SELECT EXISTS(SELECT 1 FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
              WHERE u.id=? AND u.activo AND c.permiso IN ('JORNADA_REPROGRAMAR','PLANIFICACION_CONSULTAR','JORNADA_PROGRAMAR','JORNADA_ASIGNAR') AND c.revocado_en IS NULL)
             """,Boolean.class,actor.usuarioId()))) throw new AccessDeniedException("Sin concesión de planificación por periodo.");
     }
@@ -35,7 +35,7 @@ public class AutorizacionOperador {
         if(!java.util.Set.of("JORNADA_REPROGRAMAR","JORNADA_ASIGNAR").contains(permiso)) throw new AccessDeniedException("Capacidad no admitida.");
         identidad(actor);
         var filas=jdbc.queryForList("""
-            SELECT c.id FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            SELECT c.id FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
              JOIN jornada j ON j.periodo_servicio_id=c.periodo_servicio_id
             WHERE u.id=? AND u.activo AND j.id=? AND c.permiso=? AND c.revocado_en IS NULL
              AND (c.incluye_historico OR (j.inicio_programado>=c.otorgado_en AND j.creado_en>=c.otorgado_en))
@@ -46,7 +46,7 @@ public class AutorizacionOperador {
     public void exigirConsultaPlan(UsuarioAutenticado actor,UUID jornada) {
         identidad(actor);
         boolean permitido=Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id JOIN jornada j ON j.periodo_servicio_id=c.periodo_servicio_id
+            SELECT EXISTS(SELECT 1 FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id JOIN jornada j ON j.periodo_servicio_id=c.periodo_servicio_id
              WHERE u.id=? AND u.activo AND j.id=? AND c.revocado_en IS NULL
               AND c.permiso IN ('PLANIFICACION_CONSULTAR','JORNADA_PROGRAMAR','JORNADA_ASIGNAR','JORNADA_REPROGRAMAR')
               AND (c.incluye_historico OR (j.inicio_programado>=c.otorgado_en AND j.creado_en>=c.otorgado_en)))
@@ -56,13 +56,13 @@ public class AutorizacionOperador {
     public UUID exigirProgramacionPeriodo(UsuarioAutenticado actor,UUID periodo,boolean bloquear) {
         identidad(actor);
         var filas=jdbc.queryForList("""
-            SELECT c.id FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
+            SELECT c.id FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
              AND c.periodo_servicio_id=? AND c.permiso='JORNADA_PROGRAMAR' AND c.revocado_en IS NULL
             """+(bloquear?" FOR SHARE OF c,u":""),UUID.class,actor.usuarioId(),periodo);
         if(filas.isEmpty()) throw new AccessDeniedException("No puede programar en este periodo.");return filas.getFirst();
     }
     public void exigirFechaSucesora(UUID concesion,java.time.Instant inicio) {
-        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT incluye_historico OR ?::timestamptz>=otorgado_en FROM concesion_periodo_operador WHERE id=? AND revocado_en IS NULL",
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT incluye_historico OR ?::timestamptz>=otorgado_en FROM concesion_periodo_efectiva WHERE id=? AND revocado_en IS NULL",
             Boolean.class,java.sql.Timestamp.from(inicio),concesion))) throw new AccessDeniedException("La fecha propuesta requiere autorización histórica explícita.");
     }
     public UUID exigirRespuesta(UsuarioAutenticado actor,UUID accion) {
@@ -73,7 +73,7 @@ public class AutorizacionOperador {
     private UUID exigir(UsuarioAutenticado actor,UUID accion,String permiso,boolean bloquear) {
         identidad(actor);
         var concesiones=jdbc.queryForList("""
-            SELECT c.id FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            SELECT c.id FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
              JOIN jornada j ON j.periodo_servicio_id=c.periodo_servicio_id JOIN accion_correctiva a ON a.jornada_id=j.id
             WHERE u.id=? AND u.activo AND a.id=? AND c.permiso=? AND c.revocado_en IS NULL
              AND (c.incluye_historico OR (j.inicio_programado>=c.otorgado_en AND a.creada_en>=c.otorgado_en))

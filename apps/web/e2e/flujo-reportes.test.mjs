@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 
 // Únicamente vía ReportesServicioNavegadorIT. CU-30 (corte descriptivo): recuentos de registros conservados con filtros por fecha de servicio y
 // empresa; cero consultado frente a acceso no permitido; sin porcentajes, cumplimiento, exportación ni escrituras. A2/A4 sin acceso (D1).
@@ -26,8 +27,10 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -103,11 +106,15 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
 
     // ================= Cuenta sin JORNADAS_CONSULTAR =================
     await salir();
-    await ingresar(d.sinPermiso);
-    await abrir();
-    assert.equal(await generar('2026-03-01', '2026-03-31', d.empresa), 403);
-    await page.getByRole('alert').filter({ hasText: 'No tiene autorización municipal para consultar reportes del servicio.' }).waitFor();
+    const token = await ingresar(d.sinPermiso);
+    // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin filtros ni resultados.
+    assert.ok(await sinEnlaceEnInicio(page, 'Consultar reportes descriptivos del servicio'), 'Sin acceso ofrecido.');
+    await irA(page, '/reportes-servicio');
+    await esperarSinAutorizacion(page);
+    assert.equal(await estadoApi(page, base, token, `/api/reportes-servicio/resumen?desde=2026-03-01&hasta=2026-03-31&empresaId=${d.empresa}`), 403);
+    await page.getByRole('alert').filter({ hasText: 'No tiene autorización municipal' }).waitFor();
     assert.equal(await page.getByRole('region', { name: 'Resultado del reporte' }).count(), 0);
+    assert.equal(await page.getByRole('form', { name: 'Filtros del reporte' }).count(), 0);
 
     assert.deepEqual(escrituras, [], 'CA-30-07: la interfaz no envía escrituras.');
     assert.deepEqual(errores, [], 'Sin errores de página.');

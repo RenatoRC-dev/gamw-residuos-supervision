@@ -1,9 +1,11 @@
-import { createBrowserRouter, Outlet } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
-import { TechnicalHome } from './TechnicalHome';
+import { PaginaInicio } from './PaginaInicio';
+import { AppShell } from './AppShell';
 import { ProveedorAutenticacion } from '../modules/administracion/identidad/aplicacion/contextoAutenticacion';
 const PaginaRutasReferencia = lazy(() => import('../modules/planificacion/rutas/paginas/PaginaRutasReferencia')
   .then(module => ({ default: module.PaginaRutasReferencia })));
+const PaginaMiEmpresa = lazy(() => import('../modules/administracion/registro-operativo/paginas/PaginaMiEmpresa').then(m=>({default:m.PaginaMiEmpresa})));
 const PaginaOperadores = lazy(() => import('../modules/administracion/registro-operativo/paginas/PaginaOperadores')
   .then(module => ({ default: module.PaginaOperadores })));
 const PaginaJornadas = lazy(() => import('../modules/planificacion/jornadas/paginas/PaginaJornadas')
@@ -41,16 +43,17 @@ const PaginaReportesServicio = lazy(() => import('../modules/historial/paginas/P
 const PaginaBitacora = lazy(() => import('../modules/bitacora/paginas/PaginaBitacora')
   .then(module => ({ default: module.PaginaBitacora })));
 
-export const appRoutes = [{ element: <ProveedorAutenticacion><Outlet /></ProveedorAutenticacion>, children: [
+export const appRoutes = [{ element: <ProveedorAutenticacion><AppShell /></ProveedorAutenticacion>, children: [
   { path: '/bitacora', element: <Suspense fallback={<p role="status">Cargando bitácora…</p>}><PaginaBitacora /></Suspense> },
   { path: '/reportes-servicio', element: <Suspense fallback={<p role="status">Cargando reportes…</p>}><PaginaReportesServicio /></Suspense> },
   { path: '/historial-servicio', element: <Suspense fallback={<p role="status">Cargando historial…</p>}><PaginaHistorialServicio /></Suspense> },
   { path: '/reclamos', element: <Suspense fallback={<p role="status">Cargando reclamos y puntos…</p>}><PaginaReclamosPuntos /></Suspense> },
   { path: '/administracion/usuarios', element: <Suspense fallback={<p role="status">Cargando administración…</p>}><PaginaAdministracionUsuarios /></Suspense> },
+  { path: '/mi-empresa', element:<Suspense fallback={<p role="status">Cargando mi empresa…</p>}><PaginaMiEmpresa/></Suspense> },
   { path: '/empresa/jornadas', element: <Suspense fallback={<p role="status">Cargando reprogramación…</p>}><PaginaReprogramacionEmpresa /></Suspense> },
   { path: '/empresa/correctivas', element: <Suspense fallback={<p role="status">Cargando atención empresarial…</p>}><PaginaCorrectivasEmpresa /></Suspense> },
   { path: '/correctivas', element: <Suspense fallback={<p role="status">Cargando actuaciones…</p>}><PaginaCorrectivas /></Suspense> },
-  { path: '/', element: <TechnicalHome /> },
+  { path: '/', element: <PaginaInicio /> },
   { path: '/acceso', element: <Suspense fallback={<p role="status">Cargando acceso…</p>}><PaginaAcceso /></Suspense> },
   { path: '/trayectorias', element: <Suspense fallback={<p role="status">Cargando trayectorias…</p>}><PaginaTrayectorias /></Suspense> },
   { path: '/monitoreo', element: <Suspense fallback={<p role="status">Cargando monitoreo…</p>}><PaginaMonitoreo /></Suspense> },

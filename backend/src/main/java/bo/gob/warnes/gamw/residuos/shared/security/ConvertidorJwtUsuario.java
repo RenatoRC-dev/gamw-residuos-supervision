@@ -34,6 +34,17 @@ public class ConvertidorJwtUsuario implements Converter<Jwt, AbstractAuthenticat
         Usuario usuario = usuarios.porId(usuarioId)
                 .filter(Usuario::activo)
                 .orElseThrow(() -> new InvalidBearerTokenException("El token no identifica un Usuario activo de GAMW."));
-        return new AutenticacionUsuario(jwt, UsuarioAutenticado.desde(usuario));
+        // V26: un token emitido con otra versión de credencial (antes de un cambio o reemisión) queda revocado.
+        var estado = usuarios.estadoCredencial(usuario.id());
+        if (estado == null) estado = RepositorioUsuarios.EstadoCredencial.HEREDADA;
+        if (version(jwt) != estado.version()) throw new InvalidBearerTokenException("La credencial cambió; inicie sesión nuevamente.");
+        return new AutenticacionUsuario(jwt, UsuarioAutenticado.desde(usuario), estado.cambioRequerido());
+    }
+
+    private static int version(Jwt jwt) {
+        Object v = jwt.getClaims().get(EmisorTokensJwt.CLAIM_VERSION_CREDENCIAL);
+        if (v == null) return 0; // Tokens previos a V26: versión 0, compatible con cuentas heredadas.
+        if (v instanceof Number n) return n.intValue();
+        throw new InvalidBearerTokenException("Versión de credencial inválida.");
     }
 }

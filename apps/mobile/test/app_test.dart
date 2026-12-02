@@ -8,8 +8,8 @@ void main() {
   ) async {
     await tester.pumpWidget(const GamwApp());
     await tester.pump();
-    expect(find.text('GAMW · Ejecución operativa'), findsOneWidget);
-    expect(find.text('Acceso GAMW'), findsOneWidget);
+    expect(find.text('CiviTraza · Mi jornada'), findsOneWidget);
+    expect(find.text('Ingrese a su jornada'), findsOneWidget);
     expect(find.byType(Scaffold), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

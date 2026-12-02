@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PaginaJornadas } from './PaginaJornadas';
+const capacidades = vi.hoisted(() => ({municipales:['JORNADAS_PROGRAMAR','JORNADAS_ASIGNAR']}));
+vi.mock('../../../../app/capacidades',()=>({useCapacidades:()=>({efectivas:capacidades,accesos:{}})}));
 import { apiJornadas as api, type DetalleJornada, type AsignacionJornada } from '../api/jornadas';
 import { apiRutas } from '../../rutas/api/rutas';
 import { apiRegistroOperativo } from '../../../administracion/registro-operativo/api/registroOperativo';
@@ -22,6 +24,7 @@ const asignacion: AsignacionJornada = { id: 'a1', jornadaId: 'j1', vinculoVehicu
   vigenteDesde: '2026-01-01T00:00:00Z', vigenteHasta: null, motivoCambio: null, creadoEn: '',
   vehiculo: { id: 'vehiculo', placa: 'SINTETICA' }, responsable: { id: 'persona', ci: 'SINTETICA', nombres: 'Responsable sintético', apellidoPaterno: null, apellidoMaterno: null } };
 beforeEach(() => {
+  capacidades.municipales=['JORNADAS_PROGRAMAR','JORNADAS_ASIGNAR'];
   vi.spyOn(api, 'periodos').mockResolvedValue([{ id: 'periodo', empresaOperadoraId: 'empresa', razonSocial: 'Empresa sintética', fechaInicio: '2026-01-01', fechaFin: '2026-12-31', activo: true, empresaActiva: true }]);
   vi.spyOn(api, 'listar').mockResolvedValue([detalle]);
   vi.spyOn(api, 'obtener').mockResolvedValue(detalle);
@@ -41,7 +44,8 @@ async function abrir() {
 }
 async function formulario() {
   fireEvent.change(screen.getByLabelText('Periodo de servicio'), { target: { value: 'periodo' } });
-  fireEvent.change(screen.getByLabelText('Ruta de referencia'), { target: { value: 'ruta' } });
+  fireEvent.click(screen.getByText(/^Ruta de referencia:/));
+  fireEvent.click(screen.getByRole('radio', { name: /Ruta sint/ }));
   fireEvent.change(screen.getByLabelText('Inicio programado'), { target: { value: '2026-05-10T12:00:00' } });
   await waitFor(() => expect(screen.getByLabelText('Versión de ruta')).toBeEnabled());
   fireEvent.change(screen.getByLabelText('Versión de ruta'), { target: { value: 'rv1' } });
@@ -59,23 +63,20 @@ it('ofrece supervisor y asigna vínculos históricos sin imponer CONDUCTOR', asy
   const asignar = vi.spyOn(api, 'asignar').mockResolvedValue(asignacion);
   await abrir(); fireEvent.click(screen.getByRole('button', { name: 'Consultar jornada' }));
   fireEvent.change(await screen.findByLabelText('Vínculo de vehículo'), { target: { value: 'vv' } });
-  expect(screen.getByRole('option', { name: /Supervisor de empresa/ })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Vínculo de responsable'), { target: { value: 'vp' } });
+  fireEvent.click(screen.getByText(/^Responsable de la jornada:/));
+  expect(screen.getByRole('radio', { name: /Supervisor de empresa/ })).toBeInTheDocument();
+  if (!screen.queryByRole('radio', {name:/Supervisor de empresa/})) fireEvent.click(screen.getByText(/^Responsable de la jornada:/));
+  fireEvent.click(screen.getByRole('radio', {name:/Supervisor de empresa/}));
   fireEvent.click(screen.getByRole('button', { name: 'Asignar recursos' }));
   await waitFor(() => expect(asignar).toHaveBeenCalledWith('j1', { vinculoVehiculoEmpresaId: 'vv', vinculoPersonaEmpresaId: 'vp' }));
 });
-it('reprograma explícitamente creando otra jornada y muestra historial', async () => {
-  const nueva = { ...detalle, jornada: { ...detalle.jornada, id: 'j2', jornadaAntecedenteId: 'j1', motivoReprogramacion: 'Cambio sintético' } };
-  vi.spyOn(api, 'reprogramar').mockResolvedValue(nueva);
-  vi.mocked(api.obtener).mockImplementation(async id => id === 'j2' ? nueva : detalle);
-  await abrir(); fireEvent.click(screen.getByRole('button', { name: 'Consultar jornada' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Reprogramar jornada' }));
-  expect(screen.getByText(/se creará otra sin copiar recursos/)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByLabelText('Versión de ruta')).toBeEnabled());
-  fireEvent.change(screen.getByLabelText('Motivo de reprogramación'), { target: { value: 'Cambio sintético' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirmar reprogramación' }));
-  await waitFor(() => expect(api.reprogramar).toHaveBeenCalledWith('j1', expect.anything(), 'Cambio sintético'));
-  expect(await screen.findByRole('button', { name: 'Consultar antecedente' })).toBeInTheDocument();
+it('no ofrece la reprogramacion municipal que el servidor prohibe y conserva el antecedente', async () => {
+  const reprogramar = vi.spyOn(api, 'reprogramar');
+  vi.mocked(api.obtener).mockResolvedValue({...detalle,jornada:{...detalle.jornada,jornadaAntecedenteId:'anterior'}});
+  await abrir(); fireEvent.click(screen.getByRole('button', {name:'Consultar jornada'}));
+  expect(await screen.findByRole('button', {name:'Consultar antecedente'})).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name:'Reprogramar jornada'})).not.toBeInTheDocument();
+  expect(reprogramar).not.toHaveBeenCalled();
 });
 it('reasigna con motivo y conserva el historial visible', async () => {
   vi.mocked(api.obtener).mockResolvedValue({ ...detalle, asignacionActual: asignacion });
@@ -84,7 +85,8 @@ it('reasigna con motivo y conserva el historial visible', async () => {
   await abrir(); fireEvent.click(screen.getByRole('button', { name: 'Consultar jornada' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Reasignar recursos' }));
   fireEvent.change(screen.getByLabelText('Vínculo de vehículo'), { target: { value: 'vv' } });
-  fireEvent.change(screen.getByLabelText('Vínculo de responsable'), { target: { value: 'vp' } });
+  if (!screen.queryByRole('radio', {name:/Supervisor de empresa/})) fireEvent.click(screen.getByText(/^Responsable de la jornada:/));
+  fireEvent.click(screen.getByRole('radio', {name:/Supervisor de empresa/}));
   fireEvent.change(screen.getByLabelText('Motivo de reasignación'), { target: { value: 'Cambio sintético' } });
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar reasignación' }));
   await waitFor(() => expect(reasignar).toHaveBeenCalledWith('j1', { vinculoVehiculoEmpresaId: 'vv', vinculoPersonaEmpresaId: 'vp' }, 'Cambio sintético'));
@@ -96,4 +98,16 @@ it('muestra el rechazo del servidor conservando los datos del formulario', async
   fireEvent.click(screen.getByRole('button', { name: 'Programar jornada' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('fuera del periodo');
   expect(screen.getByLabelText('Periodo de servicio')).toHaveValue('periodo');
+});
+
+it('solo consulta: no ofrece escritura ni consulta catalogos adicionales para abrir el detalle', async () => {
+  capacidades.municipales=[];
+  render(<MemoryRouter><PaginaJornadas/></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button',{name:'Consultar jornada'}));
+  expect(await screen.findByRole('heading',{name:'Jornada seleccionada'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Programar jornada'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Asignar recursos'})).toBeNull();
+  expect(apiRegistroOperativo.personal).not.toHaveBeenCalled();
+  expect(apiVehiculos.listar).not.toHaveBeenCalled();
+  expect(apiRutas.listar).not.toHaveBeenCalled();
 });

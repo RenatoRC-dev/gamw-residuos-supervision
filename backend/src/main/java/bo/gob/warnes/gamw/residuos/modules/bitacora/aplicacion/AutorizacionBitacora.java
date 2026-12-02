@@ -20,7 +20,7 @@ public class AutorizacionBitacora {
     public void exigir(UsuarioAutenticado actor) {
         if (actor == null) throw new InsufficientAuthenticationException("Identidad autenticada obligatoria.");
         boolean permitido = Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS (SELECT 1 FROM concesion_permiso c JOIN usuario u ON u.id=c.usuario_id
+            SELECT EXISTS (SELECT 1 FROM concesion_municipal_efectiva c JOIN usuario u ON u.id=c.usuario_id
               WHERE c.usuario_id=? AND u.activo AND c.permiso=? AND c.alcance='MUNICIPAL_GAMW' AND c.revocado_en IS NULL)
             """,Boolean.class,actor.usuarioId(),PERMISO));
         if (!permitido) throw new AccessDeniedException("Consulta de bitácora no autorizada.");

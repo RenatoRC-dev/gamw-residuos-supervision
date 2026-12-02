@@ -63,6 +63,9 @@ class ContextoMisJornadasIT extends IntegracionPostgresV8 {
         assertThat(c.get("ruta").get("nombre").asText()).isEqualTo("Referencia sintética histórica");
         assertThat(c.get("ruta").get("rutaVersionId").asText()).isEqualTo(version1.toString());
         assertThat(c.get("ruta").get("numeroVersion").asInt()).isEqualTo(1);
+        assertThat(c.get("ruta").get("geometria").get("type").asText()).isEqualTo("LineString");
+        assertThat(c.get("ruta").get("geometria").get("coordinates").get(0).get(0).asDouble()).isEqualTo(-10.0);
+        assertThat(c.get("ruta").get("geometria").get("coordinates").get(1).get(1).asDouble()).isEqualTo(21.0);
         assertThat(c.get("vehiculo").get("id").asText()).isEqualTo(vehiculo1.toString());
         assertThat(c.get("vehiculo").get("placa").asText()).isEqualTo("CU13-"+vehiculo1.toString().toUpperCase(Locale.ROOT));
         assertThat(c.get("periodo").get("id").asText()).isEqualTo(periodo.toString());

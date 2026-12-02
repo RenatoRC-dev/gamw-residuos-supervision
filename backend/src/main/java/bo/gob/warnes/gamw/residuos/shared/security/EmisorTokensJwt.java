@@ -29,10 +29,20 @@ public class EmisorTokensJwt {
         this.propiedades = propiedades;
     }
 
+    public static final String CLAIM_VERSION_CREDENCIAL = "versionCredencial";
+
     public TokenEmitido emitir(UUID usuarioId, UUID personaNaturalId, String nombreUsuario) {
+        return emitir(usuarioId, personaNaturalId, nombreUsuario, 0);
+    }
+
+    /** La versión de credencial invalida tokens anteriores a un cambio o reemisión de contraseña (V26). */
+    public TokenEmitido emitir(UUID usuarioId, UUID personaNaturalId, String nombreUsuario, int versionCredencial) {
         Instant emitidoEn = Instant.now();
         Instant expiraEn = emitidoEn.plus(propiedades.duracion());
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder constructor = JwtClaimsSet.builder();
+        // Versión 0 = cuenta heredada sin cambios de credencial: el token conserva exactamente su forma anterior.
+        if (versionCredencial > 0) constructor.claim(CLAIM_VERSION_CREDENCIAL, versionCredencial);
+        JwtClaimsSet claims = constructor
                 .issuer(propiedades.emisor())
                 .subject(usuarioId.toString())
                 .issuedAt(emitidoEn)

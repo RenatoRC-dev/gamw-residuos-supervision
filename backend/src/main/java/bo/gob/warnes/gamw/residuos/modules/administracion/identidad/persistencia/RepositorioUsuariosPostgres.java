@@ -18,12 +18,21 @@ public class RepositorioUsuariosPostgres implements RepositorioUsuarios {
 
     public RepositorioUsuariosPostgres(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    /** Nombre de usuario exacto (cuentas heredadas) o correo normalizado (cuentas V26). */
     public Optional<Usuario> porNombreUsuario(String nombreUsuario) {
-        return jdbc.query("SELECT * FROM usuario WHERE nombre_usuario=?", this::leer, nombreUsuario).stream().findFirst();
+        var exacto = jdbc.query("SELECT * FROM usuario WHERE nombre_usuario=?", this::leer, nombreUsuario).stream().findFirst();
+        if (exacto.isPresent() || !nombreUsuario.contains("@")) return exacto;
+        return jdbc.query("SELECT * FROM usuario WHERE correo=?", this::leer, nombreUsuario.strip().toLowerCase(java.util.Locale.ROOT)).stream().findFirst();
     }
 
     public Optional<Usuario> porId(UUID id) {
         return jdbc.query("SELECT * FROM usuario WHERE id=?", this::leer, id).stream().findFirst();
+    }
+
+    @Override
+    public EstadoCredencial estadoCredencial(UUID id) {
+        return jdbc.query("SELECT cambio_contrasena_requerido,version_credencial FROM usuario WHERE id=?",
+                (r, i) -> new EstadoCredencial(r.getBoolean(1), r.getInt(2)), id).stream().findFirst().orElse(EstadoCredencial.HEREDADA);
     }
 
     private Usuario leer(ResultSet r, int i) throws SQLException {

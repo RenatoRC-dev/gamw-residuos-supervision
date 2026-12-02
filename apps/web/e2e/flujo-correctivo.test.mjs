@@ -1,3 +1,4 @@
+import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -66,7 +67,7 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
     await ingresar(operador);
     await abrirAtencionEmpresarial();
     assert.equal(await opcionesAcciones(), 2, 'Solo la acción del periodo concedido (más el marcador).');
-    await page.getByLabel('Acción correctiva').selectOption({ index: 1 });
+    await seleccionarReferencia(page, 'Solicitud correctiva', { index: 1 });
     await page.getByRole('heading', { name: 'Solicitud municipal' }).waitFor();
     await page.locator('section p', { hasText: 'Retirar el bloqueo y comunicar la evidencia de atención.' }).waitFor(); // solicitud original conservada
     await page.getByText('Sin respuesta empresarial registrada.').waitFor();

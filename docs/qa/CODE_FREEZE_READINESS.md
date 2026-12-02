@@ -76,3 +76,8 @@ Campaña física en dispositivo real (Redmi 15C): GPS nativo, batería, segundo 
 ## 10. Recomendación
 
 **Estado: CODE FREEZE condicional DECLARADO.** El baseline de código de producción `19348b7` queda congelado para la documentación de tesis (ingeniería inversa). Es un **GO condicional para ingeniería inversa**, **no** una aceptación institucional ni una declaración de preparación para producción. Los commits posteriores a `19348b7` que solo cambian documentación no alteran el baseline de código. Condiciones: (a) no se fusiona código nuevo salvo correcciones de defectos demostrados, con CI verde; (b) los pendientes institucionales y la QA física se mantienen declarados como tales; (c) la brecha de verificación JWT de CU-09 y la limitación de CU-02 se citan como limitaciones conocidas. Siguiente paso: ingeniería inversa a partir de §9 (vistas de API, dominio, BD, componentes y despliegue), sin generar todavía diagramas.
+
+
+## Excepción de producto PO — UX-02.3 (2026-12-02)
+
+El PO autorizó RBAC funcional exclusivamente en QA local aislado. El árbol incorpora V22–V23 y servicios/interfaz de roles, adicionales, exclusiones y lotes auditados, con activación apagada por defecto y frontera loopback/base QA/perfil explícito. No es publicación ni aprobación GAMW. El freeze `19348b7` queda como baseline histórico; no se afirma que el árbol actual tenga idéntico código. V1–V21, políticas institucionales y catálogos oficiales no cambian. D1/PENDING-12 y el estado de aceptación de los CU permanecen pendientes. Detalle: [UX-02.3](../ui-ux/UX-02.3_RBAC_QA_FUNCIONAL.md).

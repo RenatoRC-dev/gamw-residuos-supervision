@@ -5,6 +5,8 @@ import { actuacionesApi, ErrorActuacion, type ExpedienteCorrectivo, type Histori
 import type { JornadaTrayectoria } from '../../monitoreo/trayectorias/api/trayectorias';
 import type { ContextoFiscal } from '../../fiscalizacion/api/fiscalizacion';
 import { Contexto as ContextoFiscalizacion } from '../../fiscalizacion/paginas/PaginaFiscalizacion';
+import { SeleccionBuscable } from '../../../shared/ui/SeleccionBuscable';
+import { fechaHoraBolivia } from '../../../shared/ui/fecha';
 
 export function PaginaCorrectivas() {
   const { sesion, cerrar } = useSesionActual(); const [busqueda] = useSearchParams();
@@ -26,8 +28,8 @@ function Seleccion({ token, inicial, vencer }: { token: string; inicial: string;
   }, [token, desde, vencer]);
   return <><p role="alert">{error}</p>{cargando && <p role="status">Cargando jornadas autorizadas…</p>}
     {!cargando && !jornadas.length && <p>Sin jornadas disponibles en esta página.</p>}
-    <label>Jornada<select value={id} onChange={e => setId(e.target.value)}><option value="">Seleccione</option>
-      {jornadas.map(j => <option value={j.jornadaId} key={j.jornadaId}>{j.inicioProgramado} · {j.empresaOperadora} · {j.codigoRuta} v{j.numeroVersion}</option>)}</select></label>
+    <SeleccionBuscable etiqueta="Jornada" valor={id} cambiar={setId} disabled={cargando}
+      opciones={jornadas.map(j=>({id:j.jornadaId,nombre:`${j.nombreRuta} - ${fechaHoraBolivia(j.inicioProgramado)}`,detalle:j.empresaOperadora}))} />
     <button disabled={desde === 0 || cargando} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button>
     <button disabled={siguiente === null || cargando} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button>
     {id && <Expediente key={`${token}:${id}`} token={token} jornada={id} vencer={vencer} />}</>;
@@ -74,24 +76,24 @@ function Expediente({ token, jornada, vencer }: { token: string; jornada: string
       <ContextoFiscalizacion datos={datos.contexto} /><p>{datos.limitaciones}</p>
       <p><Link to={`/fiscalizacion?jornada=${jornada}`}>Inspecciones y fiscalización</Link> · <Link to={`/trayectorias?jornada=${jornada}`}>Trayectoria GPS (permiso independiente)</Link></p>
       <h2>Incidencias operativas</h2>{!datos.incidencias.length && <p>Sin incidencias registradas; no se infiere cumplimiento.</p>}
-      {datos.incidencias.map(i => <article key={i.id}><h3>Incidencia {i.id}</h3><p>{i.descripcion}</p>
-        <p>Hecho declarado: {i.ocurridaEn}; recepción: {i.registradaEn}; autor: {i.usuarioId}; asignación: {i.asignacionJornadaId}.</p>
+      {datos.incidencias.map(i => <article key={i.id} data-incidencia-id={i.id}><h3>Incidencia del {fechaHoraBolivia(i.ocurridaEn)}</h3><p>{i.descripcion}</p>
+        <p>Hecho declarado: {fechaHoraBolivia(i.ocurridaEn)}; recepción: {fechaHoraBolivia(i.registradaEn)}.</p>
         <p>Lugar declarado: {i.lugarDescripcion || 'No informado'}. Soporte declarado: {i.evidenciaDeclarada || 'No informado'}.</p></article>)}
       {datos.puedeSolicitar && <Solicitud key={jornada} datos={datos} ocupado={ocupado} guardar={c => guardar(null, c)} />}
       <h2>Historial correctivo</h2>{!datos.acciones.length && <p>Sin acciones; una incidencia no genera una acción automáticamente.</p>}
-      {datos.acciones.map(h => <article key={h.accion.id}><h3>Acción {h.accion.id}</h3><p>{h.accion.descripcion}</p>
-        <p>Solicitante {h.accion.usuarioId} · {h.accion.creadaEn}. Origen: {h.accion.incidenciaId ?? h.accion.inspeccionId ?? h.accion.fiscalizacionId}.</p>
+      {datos.acciones.map(h => <article key={h.accion.id} data-accion-id={h.accion.id}><h3>Solicitud del {fechaHoraBolivia(h.accion.creadaEn)}</h3><p>{h.accion.descripcion}</p>
+        <p>Origen: {h.accion.incidenciaId ? 'Incidencia registrada' : h.accion.inspeccionId ? 'Inspección de campo' : 'Determinación de fiscalización'}.</p>
         <details><summary>Contexto conservado al solicitar</summary><ContextoHistorico json={h.accion.antecedentes} /></details>
         {!h.respuestas.length && <p>Sin atención empresarial disponible. Se requiere una respuesta autorizada antes de verificar.</p>}
-        {h.respuestas.map(r => <section key={r.id}><h4>Atención {r.id}</h4><p>{r.descripcion}</p><p>{r.evidenciaDeclarada}</p>
-          <p>Autor {r.usuarioId} · comunicación {r.comunicadaEn} · recepción {r.registradaEn}</p>
-          <p>Evidencias históricas referenciadas: {r.evidenciasReferenciadas.join(', ') || 'Ninguna'}</p></section>)}
+        {h.respuestas.map(r => <section key={r.id} data-respuesta-id={r.id}><h4>Atención empresarial</h4><p>{r.descripcion}</p><p>{r.evidenciaDeclarada}</p>
+          <p>Comunicación {fechaHoraBolivia(r.comunicadaEn)} · recepción {fechaHoraBolivia(r.registradaEn)}</p>
+          <p>Evidencias históricas referenciadas: {r.evidenciasReferenciadas.length}</p></section>)}
         {h.verificaciones.map(v => <section key={v.id}><h4>Verificación humana: {v.resultado}</h4><p>{v.observaciones}</p>
-          <p>Respuesta {v.respuestaId} · autor {v.usuarioId} · {v.registradaEn} · política {v.referenciaAprobacion}</p>
-          {v.inspeccionId && <p>Inspección de soporte: {v.inspeccionId}</p>}</section>)}
+          <p>Registrada {fechaHoraBolivia(v.registradaEn)} · referencia de aprobación {v.referenciaAprobacion}</p>
+          {v.inspeccionId && <p>Con inspección de soporte vinculada.</p>}</section>)}
         {datos.puedeVerificar && <Verificar key={h.accion.id} historia={h} datos={datos} ocupado={ocupado} guardar={c => guardar(h.accion.id, c)} />}
       </article>)}
-      <p><Link to="/empresa/correctivas">Atención empresarial</Link>: exige concesiones explícitas por periodo; no se habilita por conocer UUID ni por función operativa.</p>
+      <p>La atención empresarial requiere autorización específica para el período; no sustituye la verificación municipal.</p>
     </>}
   </section>;
 }

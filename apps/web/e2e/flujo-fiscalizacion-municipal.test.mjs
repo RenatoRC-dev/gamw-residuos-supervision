@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 import { elegirJornadaPaginada } from './paginacion.mjs';
 
 // Únicamente vía FiscalizacionMunicipalNavegadorIT. CU-21 (A3): revisión municipal del expediente en la interfaz real con JWT: contexto
@@ -24,8 +25,10 @@ test('CU-21: A3 revisa el expediente sin dictamen (PENDING-05); el lector no esc
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -107,9 +110,14 @@ test('CU-21: A3 revisa el expediente sin dictamen (PENDING-05); el lector no esc
     await salir();
 
     // ================= Operador de empresa (A4, concesión de su periodo): sin acceso municipal =================
-    await ingresar(d.operador);
-    await abrirFiscalizacion();
-    await texto('Permiso municipal específico requerido.', true);
+    const token = await ingresar(d.operador);
+    // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin selector, expediente ni formularios.
+    assert.ok(await sinEnlaceEnInicio(page, 'Registrar inspección y fiscalizar jornada'), 'A4: sin acceso ofrecido.');
+    await irA(page, '/fiscalizacion');
+    await esperarSinAutorizacion(page);
+    await page.getByRole('alert').filter({ hasText: 'No tiene autorización municipal' }).waitFor();
+    assert.equal(await estadoApi(page, base, token, '/api/fiscalizacion/jornadas?desplazamiento=0'), 403, 'El servidor deniega el listado municipal.');
+    assert.equal(await estadoApi(page, base, token, `/api/fiscalizacion/jornadas/${d.jornada}`), 403, 'El servidor deniega el expediente.');
     assert.equal(await page.locator(`option[value="${d.jornada}"]`).count(), 0, 'A4 no lista jornadas municipales.');
     assert.equal(await page.getByText('Sin jornadas disponibles en esta página autorizada.').count(), 0, 'La denegación no se presenta como ausencia de jornadas.');
 

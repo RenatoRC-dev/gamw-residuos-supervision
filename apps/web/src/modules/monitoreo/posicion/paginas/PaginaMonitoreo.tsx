@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useSesionActual } from '../../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { consultarMonitoreo, ErrorMonitoreo, type VistaMonitoreo } from '../api/monitoreo';
 import { MapaMonitoreo } from '../componentes/MapaMonitoreo';
+import { SeleccionBuscable } from '../../../../shared/ui/SeleccionBuscable';
 
 const configurado = Number(import.meta.env.VITE_MONITOREO_POLL_SEGUNDOS || 15);
 const intervalo = Number.isFinite(configurado) ? Math.max(5, Math.min(300, configurado)) * 1000 : 15000;
@@ -69,18 +70,17 @@ function Consulta({ token, vencer }: { token: string; vencer: (s?: string) => vo
     {vista && <>
       <p>Última consulta de servidor: {vista.consultadoEn}. Umbral técnico de antigüedad: {vista.umbralAntiguedadSegundos} s; no es un criterio contractual.</p>
       {!vista.jornadas.length && <p>No hay jornadas con INICIO y sin FIN en esta página autorizada.</p>}
-      <label>Ruta de referencia de<select value={seleccion} onChange={e => setSeleccion(e.target.value)}>
-        <option value="">Seleccione una jornada</option>{vista.jornadas.map(j => <option key={j.contexto.jornadaId} value={j.contexto.jornadaId}>{j.placa} · {j.contexto.codigoRuta} · {j.contexto.jornadaId}</option>)}
-      </select></label>
-      <p>Azul: referencia histórica seleccionada. Naranja: última muestra dentro del umbral técnico. Gris: lectura antigua; no implica detención.</p>
+      <SeleccionBuscable etiqueta="Vehículo y jornada" valor={seleccion} cambiar={setSeleccion}
+        opciones={vista.jornadas.map(j => ({id:j.contexto.jornadaId,nombre:`${j.placa} · ${j.contexto.nombreRuta}`,detalle:j.contexto.empresaOperadora}))} />
+      <p>Azul: referencia histórica seleccionada. Verde: última muestra dentro del umbral técnico. Gris: lectura antigua; no implica detención.</p>
       {avisoMapa && <p role="status">{avisoMapa}</p>}
       <MapaMonitoreo jornadas={vista.jornadas} seleccion={seleccion} ahora={ahora} umbral={vista.umbralAntiguedadSegundos} aviso={setAvisoMapa} />
       <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Jornada / empresa</th><th>Vehículo asignado</th><th>Captura / recepción</th><th>Posición y precisión</th><th>Antigüedad</th><th>Historia</th></tr></thead>
         <tbody>{vista.jornadas.map(j => {
           const p = j.ultimaPosicion;
           const edad = p ? Math.floor((ahora - Date.parse(p.capturadoEn)) / 1000) : null;
-          return <tr key={j.contexto.jornadaId}><td>{j.contexto.jornadaId}<br />{j.contexto.empresaOperadora}<br />{j.contexto.codigoRuta} v{j.contexto.numeroVersion}</td>
-            <td>{j.placa}<br />{j.vehiculoId}<br />La ubicación del teléfono no garantiza presencia del camión.</td>
+          return <tr key={j.contexto.jornadaId}><td>{j.contexto.nombreRuta}<br />{j.contexto.empresaOperadora}<br />{j.contexto.codigoRuta} v{j.contexto.numeroVersion}</td>
+            <td>{j.placa}<br />La ubicación del teléfono no garantiza presencia del camión.</td>
             <td>{p ? <>{p.capturadoEn}<br />{p.recibidoEn}</> : 'Sin posiciones recibidas'}</td>
             <td>{p ? `${p.longitud}, ${p.latitud} · ${p.precisionMetros} m` : 'Ubicación no disponible'}</td>
             <td>{edad === null ? 'Sin dato' : edad < 0 ? 'Captura posterior al reloj de consulta' : `${edad} s${edad > vista.umbralAntiguedadSegundos ? ' · Sin lectura reciente' : ''}`}</td>

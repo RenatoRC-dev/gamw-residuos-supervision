@@ -4,6 +4,10 @@ import { useSesionActual } from '../../../administracion/identidad/aplicacion/co
 import { ErrorRevisionGps, revisarGps, type ParametrosRevision, type RevisionGps, type TipoRevision } from '../api/revisionGps';
 import { MapaRevisionGps } from '../componentes/MapaRevisionGps';
 import { actuacionesApi, ErrorActuacion, type Incidencia } from '../../../correctivas/api/actuaciones';
+import { SelectorJornadaRevision } from '../componentes/SelectorJornadaRevision';
+
+const nombresEstado:Record<string,string>={REVISION_TECNICA:'Revisión técnica disponible',REVISION_PARCIAL:'Revisión parcial',EVIDENCIA_INSUFICIENTE:'Evidencia insuficiente',EVIDENCIA_INSUFICIENTE_SIN_REFERENCIAS_APLICABLES:'Sin referencias aplicables',EVIDENCIA_INSUFICIENTE_SIN_MUESTRAS_APLICABLES:'Sin muestras aplicables',REVISION_PARCIAL_DETENCIONES_INDETERMINADAS:'Revisión parcial; detenciones indeterminadas',COINCIDENCIA_OBSERVADA:'Coincidencia observada',SIN_COINCIDENCIA_OBSERVADA:'Sin coincidencia observada',POR_REVISAR:'Por revisar'};
+const nombreSenal=(codigo:string)=>nombresEstado[codigo]??codigo.toLowerCase().replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 
 export function PaginaRevisionGps() {
   const { sesion, cerrar } = useSesionActual(); const [parametros] = useSearchParams();
@@ -57,6 +61,7 @@ export function PanelRevisionGps({ token, inicial, vencer }: { token: string; in
   const datos = resultado && resultado.clave === vigente ? resultado.datos : null;
   const consultar = async (e: FormEvent) => {
     e.preventDefault(); peticion.current?.abort(); const abort = new AbortController(); peticion.current = abort;
+    if (!jornada.trim()) { setError('Seleccione una jornada para revisar.'); peticion.current = null; return; }
     const clave = vigente, solicitada = { jornada: jornada.trim(), tipo, parametros };
     setResultado(null); setError(''); setAvisoMapa(''); setCargando(true);
     const actual = () => peticion.current === abort && !abort.signal.aborted;
@@ -71,10 +76,10 @@ export function PanelRevisionGps({ token, inicial, vencer }: { token: string; in
   };
   return <>
     <form onSubmit={consultar}>
-      <label>Jornada UUID<input required value={jornada} onChange={e => { invalidar(); setJornada(e.target.value); }} /></label>
+      <SelectorJornadaRevision token={token} valor={jornada} cambiar={id=>{invalidar();setJornada(id);}}/>
       <label>Revisión<select value={tipo} onChange={e => { invalidar(); setTipo(e.target.value as TipoRevision); }}>
-        <option value="integridad">CU-17 · Continuidad e integridad</option><option value="coincidencias">CU-18 · Coincidencias espaciales</option>
-        <option value="desvios">CU-19 · Separaciones y detenciones candidatas</option></select></label>
+        <option value="integridad">Continuidad e integridad</option><option value="coincidencias">Coincidencias espaciales</option>
+        <option value="desvios">Separaciones y detenciones candidatas</option></select></label>
       <fieldset><legend>Umbrales técnicos PROVISIONALES, no contractuales</legend>
         {(Object.keys(etiquetas) as (keyof ParametrosRevision)[]).map(k => <label key={k}>{etiquetas[k]}
           <input type="number" required min="0.001" max="1000000" step="any" value={parametros[k]} onChange={e => { invalidar(); setParametros(p => ({ ...p, [k]: Number(e.target.value) })); }} />
@@ -83,11 +88,14 @@ export function PanelRevisionGps({ token, inicial, vencer }: { token: string; in
       <button disabled={cargando}>Revisar muestras recibidas</button>
     </form>
     {cargando && <p role="status">Calculando revisión autorizada…</p>}{error && <p role="alert">{error}</p>}
-    {!datos && !cargando && !error && <p>Seleccione una jornada desde monitoreo/trayectoria o indique su UUID. Cada revisión exige su permiso específico.</p>}
-    {datos && <section aria-label="Resultado técnico de revisión">
-      <h2>{datos.estado}</h2><p>{datos.politica}</p>
+    {!datos && !cargando && !error && <p>Seleccione una jornada o ábrala desde monitoreo, trayectoria o su expediente. Cada revisión exige su propia autorización.</p>}
+    {datos && <section aria-label="Resultado técnico de revisión" data-estado={datos.estado} data-jornada={datos.jornadaId}>
+      <h2>Resultado de revisión técnica</h2>
+      <p>Parámetros provisionales para revisión humana; no constituyen criterios contractuales.</p>
+      <p role="status">{nombreSenal(datos.estado)}</p>
+      <details><summary>Diagnóstico del cálculo y referencias</summary><p>{datos.estado}</p><p>{datos.politica}</p>
       <p>Resultado de la consulta vigente: revisión {tipo} · jornada {datos.jornadaId}.</p>
-      <p>Jornada {datos.jornadaId} · RutaVersion {datos.rutaVersionId} · Cálculo {datos.calculadoEn}</p>
+      <p>Jornada {datos.jornadaId} · RutaVersion {datos.rutaVersionId} · Cálculo {datos.calculadoEn}</p></details>
       <p>Muestras recibidas {datos.muestrasDisponibles}; analizadas {datos.muestrasAnalizadas}. {datos.parcial ? 'RESULTADO PARCIAL: límite de cálculo alcanzado.' : 'Solo se evalúa la evidencia recibida; pueden faltar capturas offline.'}</p>
       <p>Última captura: {datos.ultimaCaptura ?? 'No disponible'} · Última recepción: {datos.ultimaRecepcion ?? 'No disponible'}</p>
       <p>{datos.metadatosUbicacion}</p>
@@ -97,11 +105,11 @@ export function PanelRevisionGps({ token, inicial, vencer }: { token: string; in
       <MapaRevisionGps datos={datos} aviso={setAvisoMapa} />
       {!datos.hallazgos.length && <p>Sin señales listadas bajo estos parámetros; no certifica continuidad, autenticidad ni ausencia de detenciones.</p>}
       <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Señal</th><th>Estado</th><th>Desde / hasta</th><th>Medición</th><th>Evidencia</th><th>Limitación</th></tr></thead>
-        <tbody>{datos.hallazgos.map((h, i) => <tr key={i}><td>{h.tipo}</td><td>{h.estado}</td><td>{h.desde ?? 'No disponible'}<br />{h.hasta ?? 'No disponible'}</td>
-          <td>{h.valor} {h.unidad}</td><td>{h.capturas.join(', ')}<br />{h.coordenadas.join(', ')}</td><td>{h.detalle}</td></tr>)}</tbody></table></div>
+        <tbody>{datos.hallazgos.map((h, i) => <tr key={i} data-tipo={h.tipo} data-estado={h.estado}><td>{nombreSenal(h.tipo)}</td><td>{nombreSenal(h.estado)}</td><td>{h.desde ?? 'No disponible'}<br />{h.hasta ?? 'No disponible'}</td>
+          <td>{h.valor} {h.unidad}</td><td>{h.capturas.length} muestras vinculadas<br />{h.coordenadas.join(', ')}</td><td>{h.detalle}</td></tr>)}</tbody></table></div>
       <h3>Coincidencias observadas y limitaciones</h3>
       {tipo === 'coincidencias' && !datos.referencias.length && <p>Sin referencias aplicables disponibles; no equivale a no haber pasado.</p>}
-      <ul>{datos.referencias.map(r => <li key={r.versionId}>{r.nombre} v{r.numeroVersion} · {r.estado} · {r.observadas} coincidencias entre {r.muestras} muestras temporalmente aplicables.
+      <ul>{datos.referencias.map(r => <li key={r.versionId} data-estado={r.estado}>{r.nombre} v{r.numeroVersion} · {nombreSenal(r.estado)} · {r.observadas} coincidencias entre {r.muestras} muestras temporalmente aplicables.
         <br />Primera: {r.primera ?? 'No observada'} · Última: {r.ultima ?? 'No observada'} · Distancia mínima: {r.distanciaMinimaMetros ?? 'No disponible'} m.
         <br />{r.limitacion}</li>)}</ul>
       <p><Link to={`/trayectorias?jornada=${encodeURIComponent(datos.jornadaId)}`}>Consultar trayectoria (permiso independiente)</Link></p>

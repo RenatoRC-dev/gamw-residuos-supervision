@@ -1,13 +1,38 @@
-.operadores { max-width: 1100px; margin: auto; padding: 1rem; }
-.registro-operativo { border: 0; padding: 0; min-width: 0; }
-.operadores section { margin-block: 1.5rem; }
-.operadores form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; padding: 1rem; border: 1px solid #cbd5e1; }
-.operadores form h3, .operadores form p { flex-basis: 100%; margin: 0; }
-.operadores label { display: flex; flex-direction: column; gap: .25rem; }
-.operadores fieldset label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
-.operadores table { width: 100%; text-align: left; border-collapse: collapse; }
-.operadores th, .operadores td { padding: .5rem; border-bottom: 1px solid #cbd5e1; overflow-wrap: anywhere; }
-.operadores button { margin: .2rem; }
-.operadores li { margin-block: .5rem; }
-.operadores [role=alert] { color: #b91c1c; }
-@media (max-width: 600px) { .operadores table { font-size: .85rem; } .operadores td { padding: .2rem; } }
+/* Registro de operadores (UX-02): disposición sobre las primitivas compartidas de styles.css. */
+.operadores { max-width: none; width:100%; }
+.registro-operativo { border: 0; padding: 0; margin: 0; min-width: 0; }
+.operadores-rejilla { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.empresa-detalle { display: grid; gap: .25rem; }
+.empresa-detalle-cabecera { display: flex; gap: .9rem; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid var(--ct-borde); }
+.empresa-detalle-cabecera h2 { margin: 0; font-size: 1.2rem; }
+.empresa-detalle-cabecera p { margin: .15rem 0 0; font-size: .9rem; }
+.seccion-vehiculos h4 { margin: 1rem 0 .5rem; font-size: .95rem; }
+.catalogos-vehiculares { margin: 1rem 0; padding: .75rem 1rem; border: 1px dashed var(--ct-borde-fuerte); border-radius: var(--ct-radio-chico); background: var(--ct-superficie-suave); }
+.catalogos-vehiculares summary { cursor: pointer; font-weight: 600; color: var(--ct-secundario); min-height: 32px; display: flex; align-items: center; }
+.catalogos-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.catalogos-rejilla .formulario-registro { background: var(--ct-superficie); }
+.catalogos-rejilla .formulario-registro label { margin: 0 0 .5rem; }
+@media (max-width: 1100px) { .operadores-rejilla { grid-template-columns: minmax(0, 1fr); } }
+
+/* UX-02.2: lista legible, resumen de empresa y pestañas sin compresión horizontal. */
+.ayuda-registro { font-size: .88rem; margin: .35rem 0 .75rem; }
+.filtros-empresas { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .75rem; margin: .5rem 0 1rem; }
+.filtros-empresas label { margin: 0; font-size: .85rem; }
+.tabla-empresas td:first-child { font-weight: 600; }
+.empresa-detalle-cabecera .tarjeta-area-icono { background: var(--ct-superficie-suave); box-shadow: none; }
+.empresa-detalle .pestanas-lista { gap: .1rem; }
+@media (max-width: 560px) {
+  .filtros-empresas { grid-template-columns: minmax(0, 1fr); }
+  .tabla-empresas, .tabla-empresas tbody, .tabla-empresas tr, .tabla-empresas td { display: block; width: 100%; min-width: 0; }
+  .tabla-empresas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabla-empresas tbody { display: grid; gap: .75rem; }
+  .tabla-empresas tr { padding: .75rem; border: 1px solid var(--ct-borde); border-radius: var(--ct-radio-chico); }
+  .tabla-empresas .fila-seleccionada { border-color: var(--ct-secundario); }
+  .tabla-empresas .fila-seleccionada td:first-child { box-shadow: none; }
+  .tabla-empresas td { padding: .25rem 0; border: 0; white-space: normal; }
+  .tabla-empresas td::before { content: attr(data-etiqueta); display: block; font-size: .76rem; color: var(--ct-texto-suave); font-weight: 400; }
+  .tabla-empresas .celda-acciones { display: flex; flex-wrap: wrap; gap: .25rem; padding-top: .5rem; }
+  .tabla-empresas .celda-acciones::before { flex-basis: 100%; }
+  .empresa-detalle .pestanas-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .empresa-detalle .pestanas-lista [role="tab"] { justify-content: center; min-width: 0; border-radius: var(--ct-radio-chico); }
+}

@@ -6,8 +6,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 export interface ComandosMapaRuta { limpiarBorrador(): void; editarGeometria(geometria: GeometriaLineString): void }
 
 export const MapaRuta = forwardRef<ComandosMapaRuta, {
-  persistida: GeometriaLineString | null; alCambiarBorrador(geometria: GeometriaLineString | null): void; disabled: boolean;
-}>(function MapaRuta({ persistida, alCambiarBorrador, disabled }, ref) {
+  persistida: GeometriaLineString | null; alCambiarBorrador(geometria: GeometriaLineString | null): void; disabled: boolean; editable?: boolean;
+}>(function MapaRuta({ persistida, alCambiarBorrador, disabled, editable = true }, ref) {
   const container = useRef<HTMLDivElement>(null);
   const adapter = useRef<AdaptadorMapaRuta | null>(null);
   const changed = useRef(alCambiarBorrador);
@@ -38,12 +38,12 @@ export const MapaRuta = forwardRef<ComandosMapaRuta, {
   useEffect(() => { if (ready) adapter.current?.mostrarPersistida(persistida); }, [persistida, ready]);
 
   return <section className="seccion-mapa-ruta" aria-label="Digitalización de ruta">
-    <div className="barra-mapa">
+    {editable && <div className="barra-mapa">
       <button type="button" disabled={!ready || disabled} onClick={() => adapter.current?.dibujarLinea()}>Dibujar línea</button>
       <button type="button" disabled={!ready || disabled} onClick={() => adapter.current?.editarLinea()}>Editar borrador</button>
       <button type="button" disabled={!ready || disabled} onClick={() => adapter.current?.limpiarBorrador()}>Borrar borrador</button>
-    </div>
-    <p id="map-help">Marque los vértices y pulse Enter para terminar. Escape cancela. En edición puede arrastrar vértices.</p>
+    </div>}
+    <p id="map-help">{editable ? 'Marque los vértices y pulse Enter para terminar. Escape cancela. En edición puede arrastrar vértices.' : 'Vista de consulta de la versión seleccionada.'}</p>
     {error && <p role="alert">{error}</p>}
     <div ref={container} className="mapa-ruta" data-testid="mapa-ruta" aria-describedby="map-help" />
     <p role="status">{ready ? 'Mapa disponible' : 'Cargando mapa…'}</p>

@@ -8,12 +8,31 @@ export function useAutenticacion(api: ApiAutenticacion = autenticacionApi) {
   const [aviso, setAviso] = useState('');
   const revision = useRef(0);
   const peticion = useRef<AbortController | null>(null);
+  const token = useRef<string | null>(null);
+  token.current = sesion?.tokenAcceso ?? null;
 
   const cerrar = useCallback((mensaje = 'Sesión cerrada en este navegador.') => {
     ++revision.current;
     peticion.current?.abort();
+    if (token.current && api.cerrar) void api.cerrar(token.current);
     setSesion(null); setOcupado(false); setAviso(mensaje);
-  }, []);
+  }, [api]);
+
+  /** Reemplazo de contraseña (obligatorio en el primer acceso). Devuelve el mensaje de error o null si se completó. */
+  const cambiarContrasena = async (contrasenaActual: string, contrasenaNueva: string, confirmacion: string): Promise<string | null> => {
+    if (!sesion || !api.cambiarContrasena) return 'Sesión no disponible.';
+    const controlador = new AbortController();
+    try {
+      const nueva = await api.cambiarContrasena(sesion.tokenAcceso, { contrasenaActual, contrasenaNueva, confirmacion }, controlador.signal);
+      setSesion({ ...nueva }); setAviso('Contraseña actualizada. Ya puede usar el sistema.');
+      return null;
+    } catch (e) {
+      if (e instanceof ErrorAutenticacion && e.estado === 401) { cerrar('La sesión temporal ya no es válida. Ingrese nuevamente.'); return 'La sesión temporal ya no es válida.'; }
+      return e instanceof ErrorAutenticacion && e.estado === 400
+        ? 'La contraseña actual no es correcta o la nueva no cumple la política. Revise los datos.'
+        : 'No se pudo cambiar la contraseña. Revise la conexión y vuelva a intentarlo.';
+    }
+  };
 
   useEffect(() => () => { ++revision.current; peticion.current?.abort(); }, []);
   useEffect(() => {
@@ -63,5 +82,5 @@ export function useAutenticacion(api: ApiAutenticacion = autenticacionApi) {
       else setAviso('No se pudo verificar la identidad. Revise la conexión.');
     } finally { if (intento === revision.current) setOcupado(false); }
   };
-  return { sesion, ocupado, aviso, iniciar, verificar, cerrar };
+  return { sesion, ocupado, aviso, iniciar, verificar, cerrar, cambiarContrasena };
 }

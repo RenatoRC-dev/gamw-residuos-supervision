@@ -9,12 +9,23 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public final class AutenticacionUsuario extends AbstractAuthenticationToken {
     private final Jwt token;
     private final UsuarioAutenticado usuario;
+    private final boolean cambioContrasenaRequerido;
 
     public AutenticacionUsuario(Jwt token, UsuarioAutenticado usuario) {
+        this(token, usuario, false);
+    }
+
+    /** cambioContrasenaRequerido: sesión de primer acceso, limitada a cambiar la contraseña y cerrar sesión. */
+    public AutenticacionUsuario(Jwt token, UsuarioAutenticado usuario, boolean cambioContrasenaRequerido) {
         super(List.of());
         this.token = Objects.requireNonNull(token, "token es obligatorio.");
         this.usuario = Objects.requireNonNull(usuario, "usuario es obligatorio.");
+        this.cambioContrasenaRequerido = cambioContrasenaRequerido;
         setAuthenticated(true);
+    }
+
+    public boolean cambioContrasenaRequerido() {
+        return cambioContrasenaRequerido;
     }
 
     @Override

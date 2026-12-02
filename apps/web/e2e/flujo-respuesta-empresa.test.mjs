@@ -1,3 +1,4 @@
+import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -54,7 +55,7 @@ test('CU-22: A4 responde (409 corregible, 503 y red reintentables) sin duplicar 
     await ingresar(d.operador);
     await abrir();
     await page.locator(`option[value="${d.accion}"]`).waitFor({ state: 'attached', timeout: 20000 });
-    await page.getByLabel('Acción correctiva').selectOption(d.accion);
+    await seleccionarReferencia(page, 'Solicitud correctiva', d.accion);
     await page.getByText(d.descripcionAccion, { exact: true }).waitFor();
     await page.getByText('Sin respuesta empresarial registrada.').waitFor();
     await form.waitFor();

@@ -1,10 +1,13 @@
 import { forwardRef, useImperativeHandle } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { PaginaRutasReferencia } from './PaginaRutasReferencia';
 import { apiRutas, type Ruta, type RutaVersion } from '../api/rutas';
 import type { GeometriaLineString } from '../modelo/geometria';
+const capacidades = vi.hoisted(() => ({municipales:['RUTAS_GESTIONAR']}));
+vi.mock('../../../../app/capacidades',()=>({useCapacidades:()=>({efectivas:capacidades})}));
+beforeEach(()=>{capacidades.municipales=['RUTAS_GESTIONAR'];});
 
 const fixture = vi.hoisted(() => ({
   borrador: { type: 'LineString' as const, coordinates: [[-10, 20], [-11, 21]] as [number, number][] },
@@ -37,4 +40,11 @@ it('guarda el borrador y redibuja la geometría recuperada mediante GET', async 
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ geometria: fixture.borrador }));
   expect(read).toHaveBeenCalledWith(ruta.id, 1);
   expect(screen.getByTestId('geometria-renderizada')).toHaveTextContent(JSON.stringify(fixture.retrieved));
+});
+
+it('consulta de rutas no ofrece crear ni editar por disponer solo de lectura', async () => {
+ capacidades.municipales=[];vi.spyOn(apiRutas,'listar').mockResolvedValue([]);
+ render(<MemoryRouter><PaginaRutasReferencia/></MemoryRouter>);
+ expect(screen.queryByRole('button',{name:'Nueva ruta'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Guardar ruta'})).toBeNull();
 });

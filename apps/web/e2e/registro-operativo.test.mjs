@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { baseAislada } from './entorno-aislado.mjs';
 import { chromium } from 'playwright';
+import { pestana } from './interfaz.mjs';
 const base = baseAislada();
 
 // CU-04/CU-05/CU-07 parcial. Solo datos sintéticos propios; sin informes ni capturas.
@@ -31,8 +32,11 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
     return datos;
   }
+  // UX-02.1: formularios bajo pedido y pestañas de la empresa seleccionada.
+  const abrir = boton => page.getByRole('button', { name: boton, exact: true }).click();
   try {
     await page.goto(`${base}/operadores`);
+    await abrir('Nueva empresa');
     await page.getByLabel('Razón social').fill(marca);
     const empresa = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201);
     empresasPropias.push(empresa.id);
@@ -43,6 +47,7 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     await page.getByLabel('Nombre comercial').fill('Prueba sintética no oficial');
     await guardar('Guardar empresa', `/empresas-operadoras/${empresa.id}`, 'PUT', 200);
 
+    await abrir('Nueva persona');
     await page.getByLabel('CI', { exact: true }).fill(`${marca}-1A`);
     await page.getByLabel('Nombres', { exact: true }).fill('Persona sintética');
     const persona = await guardar('Crear persona', '/personas', 'POST', 201);
@@ -57,6 +62,8 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.equal((await guardar('Activar persona', `/personas/${persona.id}/estado`, 'PATCH', 200)).activo, true);
     const identidad = await leer(`/personas/${persona.id}`);
 
+    await pestana(page, 'Periodos');
+    await abrir('Nuevo periodo');
     await page.getByLabel('Inicio del periodo').fill('2026-01-01');
     await page.getByLabel('Fin del periodo').fill('2026-12-31');
     const periodo = await guardar('Crear periodo', `/empresas-operadoras/${empresa.id}/periodos`, 'POST', 201);
@@ -66,6 +73,8 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.equal((await guardar('Desactivar periodo', `/empresas-operadoras/${empresa.id}/periodos/${periodo.id}/estado`, 'PATCH', 200)).activo, false);
     assert.equal((await guardar('Activar periodo', `/empresas-operadoras/${empresa.id}/periodos/${periodo.id}/estado`, 'PATCH', 200)).activo, true);
 
+    await pestana(page, 'Personal');
+    await abrir('Registrar vínculo de personal');
     await page.getByLabel('Persona del vínculo').selectOption(persona.id);
     await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-01-01');
     await page.getByRole('checkbox', { name: 'Conductor', exact: true }).check();
@@ -80,6 +89,7 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.deepEqual(cerrado.funcionesOperativas, vinculo.funcionesOperativas);
     assert.deepEqual(await leer(`/personas/${persona.id}`), identidad);
 
+    await abrir('Registrar vínculo de personal');
     await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-03-01');
     await page.getByRole('checkbox', { name: 'Conductor', exact: true }).check();
     const segundo = await guardar('Asociar persona', `/empresas-operadoras/${empresa.id}/personal`, 'POST', 201);
@@ -89,9 +99,12 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.deepEqual(historial.find(v => v.id === vinculo.id).funcionesOperativas, vinculo.funcionesOperativas);
     assert.equal((await leer(`/empresas-operadoras/${empresa.id}/personal`)).length, 2);
 
+    await abrir('Nueva empresa');
     await page.getByLabel('Razón social').fill(`${marca}-SEGUNDA`);
     const otra = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201);
     empresasPropias.push(otra.id);
+    await pestana(page, 'Personal');
+    await abrir('Registrar vínculo de personal');
     await page.getByLabel('Persona del vínculo').selectOption(persona.id);
     await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-04-01');
     await page.getByRole('checkbox', { name: 'Supervisor de empresa', exact: true }).check();
@@ -114,6 +127,7 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
     await page.reload();
     await page.getByRole('row').filter({ hasText: `000-${marca}` }).getByRole('button', { name: 'Seleccionar empresa', exact: true }).click();
+    await pestana(page, 'Personal');
     await page.getByRole('region', { name: 'Personal de la empresa', exact: true }).getByRole('button', { name: 'Editar vínculo', exact: true }).nth(1).waitFor();
     assert.deepEqual(await leer(`/empresas-operadoras/${empresa.id}/personal`), personalAntes);
     assert.deepEqual(errores, []);

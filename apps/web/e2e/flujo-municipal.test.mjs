@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 import { elegirJornadaPaginada } from './paginacion.mjs';
 
 // Únicamente vía FlujoMunicipalNavegadorIT: navegador real, Vite y backend/PostgreSQL nuevos, REST real y datos sintéticos.
@@ -28,8 +29,17 @@ test('Flujo municipal: trayectoria, expediente e historial con permisos separado
     await page.getByLabel('Contraseña', { exact: true }).fill(clave);
     const respuesta = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await respuesta).status(), 200);
+    const login = await respuesta;
+    assert.equal(login.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await login.json()).tokenAcceso;
+  };
+  // UX-02: vista sin concesión: no se ofrece en la navegación y la URL directa muestra la página 403 (servidor: 403).
+  const denegada = async (token, enlace, ruta, api) => {
+    assert.ok(await sinEnlaceEnInicio(page, enlace), `Sin acceso ofrecido a «${enlace}».`);
+    await irA(page, ruta);
+    await esperarSinAutorizacion(page);
+    assert.equal(await estadoApi(page, base, token, api), 403, `El servidor deniega ${api}.`);
   };
   const salir = async () => {
     await irInicio();
@@ -94,18 +104,12 @@ test('Flujo municipal: trayectoria, expediente e historial con permisos separado
     await salir();
 
     // ---------- Supervisor sin concesiones municipales: denegaciones ----------
-    await ingresar(supervisor);
-    await irInicio();
-    await page.getByRole('link', { name: 'Registrar inspección y fiscalizar jornada' }).click();
-    await page.getByRole('alert').first().waitFor();
-    assert.equal(await page.getByLabel('Jornada').locator('option').count(), 1, 'Sin jornadas visibles sin permiso.');
-    await irInicio();
-    await page.getByRole('link', { name: 'Consultar historial institucional del servicio' }).click();
-    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+    const token = await ingresar(supervisor);
+    await denegada(token, 'Registrar inspección y fiscalizar jornada', '/fiscalizacion', '/api/fiscalizacion/jornadas?desplazamiento=0');
+    assert.equal(await page.getByLabel('Jornada').count(), 0, 'Sin selector de jornadas sin permiso.');
+    await denegada(token, 'Consultar historial institucional del servicio', '/historial-servicio', `/api/historial-servicio/jornadas?jornadaId=${jornada}`);
     await page.getByRole('alert').filter({ hasText: 'No tiene autorización municipal' }).waitFor();
-    await irInicio();
-    await page.getByRole('link', { name: 'Consultar trayectoria GPS de jornada' }).click();
-    await page.getByRole('alert').first().waitFor();
+    await denegada(token, 'Consultar trayectoria GPS de jornada', '/trayectorias', '/api/trayectorias/jornadas?limite=1&desplazamiento=0');
     assert.equal(await page.locator('section[aria-label="Evidencia de la jornada"]').count(), 0);
     assert.deepEqual(errores, [], 'Sin errores de página.');
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

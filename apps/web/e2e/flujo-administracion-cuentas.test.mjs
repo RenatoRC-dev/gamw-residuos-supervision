@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { elegirJornadaPaginada } from './paginacion.mjs';
+import { abrirFormulario, desplegar } from './interfaz.mjs';
 
 // Únicamente vía AdministracionCuentasNavegadorIT. CU-02 (A1): administración de una cuenta en la interfaz real con JWT. Nombre duplicado
 // (409) y 503 sin falso éxito ni cambio; cambio de nombre confirmado y auditado; desactivación que invalida la sesión abierta de la cuenta
@@ -36,13 +37,16 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Administrar usuarios y permisos institucionales' }).click();
     await elegirJornadaPaginada(page, 'Cuenta', 'Siguiente', d.objetivoId);
-    await page.getByText(`cuenta ${d.objetivoId}`, { exact: false }).waitFor();
+    // UX-02: el identificador técnico ya no se muestra; el detalle cargado lo conserva como atributo de datos.
+    await page.locator(`[data-cuenta-id="${d.objetivoId}"] h2`).waitFor();
   };
   const estado = async texto => {
     try { await page.locator('[role=status]').filter({ hasText: texto }).first().waitFor({ timeout: 15000 }); }
     catch (e) { console.log(`DIAG: ${JSON.stringify(await page.locator('[role=status],[role=alert],h2').allTextContents())}`); throw e; }
   };
   const formNombre = () => page.locator('form').filter({ has: page.getByRole('button', { name: 'Actualizar nombre', exact: true }) });
+  // UX-02.1: acciones de cuenta bajo pedido; el historial administrativo es una sección plegable.
+  const abrirNombre = () => abrirFormulario(page, formNombre(), 'Cambiar nombre de acceso');
   try {
     // ---- La cuenta objetivo abre su propia sesión en otro navegador ----
     await ingresar(otra, d.objetivo);
@@ -58,6 +62,7 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await page.getByText('No se muestran contraseñas ni hashes.', { exact: false }).waitFor();
     await page.getByText('Creación bloqueada hasta habilitar explícitamente el procedimiento de provisión/entrega de credenciales.').waitFor();
     // 1) Nombre duplicado: 409 real; sin cambio; el formulario sigue editable.
+    await abrirNombre();
     await formNombre().getByLabel('Nombre de acceso').fill(d.duplicado);
     await formNombre().getByLabel('Motivo').fill('Intento duplicado');
     await formNombre().getByRole('button', { name: 'Actualizar nombre' }).click();
@@ -77,18 +82,22 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await formNombre().getByRole('button', { name: 'Actualizar nombre' }).click();
     await estado('Actuación confirmada y registrada sin eliminar historia.');
     await page.getByRole('heading', { name: `${d.nuevo} · Activa`, exact: true }).waitFor();
+    await desplegar(page, 'Historial administrativo');
     await page.getByText(/· CUENTA_ACTUALIZAR · actor .* · Corrección administrativa sintética/).waitFor();
     // 4) Desactivación: estado inactivo, reactivación bloqueada, historia conservada.
     const formBaja = page.locator('form').filter({ has: page.getByRole('button', { name: 'Desactivar cuenta', exact: true }) });
+    await abrirFormulario(page, formBaja, 'Iniciar desactivación');
     await formBaja.getByLabel('Motivo de desactivación').fill('Baja administrativa sintética');
     await formBaja.getByRole('checkbox').check();
     await formBaja.getByRole('button', { name: 'Desactivar cuenta' }).click();
     await page.getByRole('heading', { name: `${d.nuevo} · Inactiva`, exact: true }).waitFor();
     await page.getByText('Reactivación bloqueada hasta resolver credenciales y sesiones anteriores; no se rehabilitan JWT implícitamente.').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Desactivar cuenta' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Iniciar desactivación' }).count(), 0, 'Inactiva: sin acción de baja.');
     await page.getByText(/· CUENTA_DESACTIVAR · actor .* · Baja administrativa sintética/).waitFor();
     await page.getByText(/· CUENTA_ACTUALIZAR · /).waitFor();
     assert.ok(!/\$2[aby]\$/.test(await page.locator('main').innerText()), 'Sin hashes en pantalla.');
+    assert.ok(!(await page.locator('main').innerText()).includes(d.objetivoId), 'Sin identificador técnico visible.');
     await salir();
 
     // ---- La sesión ya abierta de la cuenta desactivada pierde acceso; el nuevo ingreso se rechaza ----
@@ -102,8 +111,9 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await ingresar(page, d.lector);
     await abrirCuenta();
     await page.getByRole('heading', { name: `${d.nuevo} · Inactiva`, exact: true }).waitFor();
-    for (const b of ['Actualizar nombre', 'Desactivar cuenta', 'Crear cuenta'])
+    for (const b of ['Actualizar nombre', 'Desactivar cuenta', 'Crear cuenta', 'Cambiar nombre de acceso', 'Iniciar desactivación'])
       assert.equal(await page.getByRole('button', { name: b }).count(), 0, `El lector no ve «${b}».`);
+    await desplegar(page, 'Historial administrativo');
     await page.getByText(/· CUENTA_DESACTIVAR · /).waitFor();
 
     assert.deepEqual(errores, [], 'Sin errores de página.');

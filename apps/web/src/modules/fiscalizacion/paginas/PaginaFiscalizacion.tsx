@@ -7,6 +7,9 @@ import { MapaTrayectoria } from '../../monitoreo/trayectorias/componentes/MapaTr
 import { PanelRevisionGps } from '../../monitoreo/revision/paginas/PaginaRevisionGps';
 import { FormularioInspeccion } from '../componentes/FormularioInspeccion';
 import { FormularioDecisionFiscal } from '../componentes/FormularioDecisionFiscal';
+import { Pestanas } from '../../../shared/ui/Pestanas';
+import { SeleccionBuscable } from '../../../shared/ui/SeleccionBuscable';
+import { fechaHoraBolivia } from '../../../shared/ui/fecha';
 
 export function PaginaFiscalizacion() {
   const { sesion, cerrar } = useSesionActual(); const [busqueda] = useSearchParams();
@@ -29,10 +32,8 @@ function Seleccion({ token, inicial, vencer }: { token: string; inicial: string;
   return <>
     {cargando && <p role="status">Consultando jornadas autorizadas…</p>}{error && <p role="alert">{error}</p>}
     {!cargando && !error && !jornadas.length && <p>Sin jornadas disponibles en esta página autorizada.</p>}
-    <label>Jornada<select value={id} disabled={cargando} onChange={e => setId(e.target.value)}><option value="">Seleccione una jornada</option>
-      {id && !jornadas.some(j => j.jornadaId === id) && <option value={id}>{id}</option>}
-      {jornadas.map(j => <option key={j.jornadaId} value={j.jornadaId}>{j.inicioProgramado} · {j.empresaOperadora} · {j.codigoRuta} v{j.numeroVersion} · {j.jornadaId}</option>)}
-    </select></label>
+    <SeleccionBuscable etiqueta="Jornada" valor={id} disabled={cargando} cambiar={setId}
+      opciones={jornadas.map(j => ({id:j.jornadaId,nombre:`${j.nombreRuta} · ${fechaHoraBolivia(j.inicioProgramado)}`,detalle:`${j.empresaOperadora} · versión ${j.numeroVersion}`}))} />
     <button disabled={!desde || cargando} onClick={() => setDesde(Math.max(0, desde - 50))}>Página anterior</button>
     <button disabled={siguiente === null || cargando} onClick={() => setDesde(siguiente!)}>Página siguiente</button>
     {id && <Expediente key={`${token}:${id}`} token={token} jornada={id} vencer={vencer} />}
@@ -41,19 +42,20 @@ function Seleccion({ token, inicial, vencer }: { token: string; inicial: string;
 export function Contexto({ datos }: { datos: ContextoFiscal }) {
   return <section aria-label="Contexto operacional e histórico">
     <h2>{datos.empresa.razonSocial} · {datos.ruta.codigo} · versión {datos.rutaVersion.numeroVersion}</h2>
-    <p>Jornada {datos.jornada.id} · Periodo {datos.periodo.id}: {datos.periodo.fechaInicio} — {datos.periodo.fechaFin}</p>
-    <p>Programación {datos.jornada.inicioProgramado} — {datos.jornada.finProgramado ?? 'Fin no informado'} · RutaVersion {datos.rutaVersion.id}</p>
+    <p>Período: {datos.periodo.fechaInicio} — {datos.periodo.fechaFin}</p>
+    <p>Programación {fechaHoraBolivia(datos.jornada.inicioProgramado)} — {datos.jornada.finProgramado ? fechaHoraBolivia(datos.jornada.finProgramado) : 'Fin no informado'}</p>
     <h3>Recursos históricos</h3>
     {!datos.asignaciones.length && <p>Sin asignaciones conservadas.</p>}
-    <ul>{datos.asignaciones.map(a => <li key={a.asignacion.id}>{a.placa} ({a.vehiculoId}) · {a.nombres} {a.apellidoPaterno} {a.apellidoMaterno} ({a.personaId})
-      <br />Asignación {a.asignacion.id}: {a.asignacion.vigenteDesde} — {a.asignacion.vigenteHasta ?? 'Abierta'}</li>)}</ul>
+    <ul>{datos.asignaciones.map(a => <li key={a.asignacion.id}>{a.placa} · {a.nombres} {a.apellidoPaterno} {a.apellidoMaterno}
+      <br />Vigencia: {fechaHoraBolivia(a.asignacion.vigenteDesde)} — {a.asignacion.vigenteHasta ? fechaHoraBolivia(a.asignacion.vigenteHasta) : 'Abierta'}</li>)}</ul>
     <h3>Ejecución registrada</h3>
     {!datos.eventos.length && <p>Sin eventos recibidos; no se presume ausencia de servicio.</p>}
-    <ul>{datos.eventos.map(e => <li key={e.id}>{e.tipoEvento} · captura {e.capturadoEn} · recepción {e.recibidoEn} · {e.usuarioId ?? 'Actor histórico sin atribución'} · asignación {e.asignacionJornadaId}</li>)}</ul>
+    <ul>{datos.eventos.map(e => <li key={e.id}>{e.tipoEvento} · captura {fechaHoraBolivia(e.capturadoEn)} · recepción {fechaHoraBolivia(e.recibidoEn)}</li>)}</ul>
     <p>GPS recibidos: {datos.gps.cantidad}. Última captura {datos.gps.ultimaCaptura ?? 'No disponible'}; última recepción {datos.gps.ultimaRecepcion ?? 'No disponible'}.</p>
   </section>;
 }
 function Expediente({ token, jornada, vencer }: { token: string; jornada: string; vencer: (s?: string) => void }) {
+  const [pestana, setPestana] = useState('contexto');
   const [datos, setDatos] = useState<ExpedienteFiscal | null>(null), [gps, setGps] = useState<DetalleTrayectoria | null>(null);
   const [revision, setRevision] = useState(0), [pagina, setPagina] = useState({ desde: 0, corte: null as string | null });
   const [error, setError] = useState(''), [aviso, setAviso] = useState(''), [avisoMapa, setAvisoMapa] = useState(''), [cargando, setCargando] = useState(false);
@@ -86,10 +88,12 @@ function Expediente({ token, jornada, vencer }: { token: string; jornada: string
   return <>
     <button onClick={() => { setRevision(n => n + 1); setPagina({ desde: 0, corte: null }); }} disabled={cargando}>Actualizar antecedentes</button>
     {cargando && <p role="status">Consultando expediente…</p>}{error && <p role="alert">{error}</p>}{aviso && <p role="status">{aviso}</p>}
-    {datos && <>
+    {datos && <Pestanas id="expediente" etiqueta="Evidencia de la jornada" activa={pestana} alCambiar={setPestana} pestanas={[
+      {id:'contexto',titulo:'Jornada y recursos',contenido:<>
       <Contexto datos={datos.contexto} /><p>{datos.limitaciones}</p>
       <h2>Otras referencias de la jornada (permiso propio de cada módulo)</h2>
       <ul>{datos.referencias.map(r => <li key={r.modulo}><Link to={r.ruta}>{r.modulo}</Link> — <strong>{r.estado === 'ACCESO_NO_PERMITIDO' ? 'Acceso no permitido (se desconoce si existen)' : r.estado === 'CON_REGISTROS' ? `Con registros (${r.cantidad})` : 'Sin registros'}</strong>. {r.nota}</li>)}</ul>
+      </>}, {id:'gps',titulo:'Evidencia GPS',contenido:<>
       <h2>GPS recibido: evidencia técnica, no dictamen</h2>
       <p>La cantidad recibida no informa cuántos registros siguen pendientes en teléfonos. No se inventan muestras ni cumplimiento.</p>
       {avisoMapa && <p role="status">{avisoMapa}</p>}
@@ -100,11 +104,12 @@ function Expediente({ token, jornada, vencer }: { token: string; jornada: string
         <button disabled={!pagina.desde} onClick={() => setPagina({ desde: Math.max(0, pagina.desde - 500), corte: gps.seguimiento.corteRecepcion })}>GPS anteriores</button>
         <button disabled={gps.seguimiento.siguiente === null} onClick={() => setPagina({ desde: gps.seguimiento.siguiente!, corte: gps.seguimiento.corteRecepcion })}>GPS siguientes</button>
       </>}
-      <details><summary>Revisiones técnicas CU-17/18/19 (permisos independientes)</summary><PanelRevisionGps token={token} inicial={jornada} /></details>
+      <details><summary>Continuidad, coincidencias y desvíos</summary><PanelRevisionGps token={token} inicial={jornada} /></details>
+      </>}, {id:'inspecciones',titulo:'Inspecciones',resumen:datos.inspecciones.length,contenido:<>
       <h2>Inspecciones conservadas</h2>
       {!datos.inspecciones.length && <p>No hay inspecciones recibidas.</p>}
-      {datos.inspecciones.map(i => <article key={i.id}><h3>Inspección {i.id}</h3>
-        <p>Inspector {i.inspectorUsuarioId} · realizada {i.realizadaEn} · registrada {i.registradaEn}</p>
+      {datos.inspecciones.map((i, indice) => <article key={i.id}><h3>Inspección {indice + 1}</h3>
+        <p>Realizada {fechaHoraBolivia(i.realizadaEn)} · registrada {fechaHoraBolivia(i.registradaEn)}</p>
         <p>{i.observaciones}</p><p>Lugar: {i.lugarDescripcion ?? 'No informado'} · Coordenadas declaradas: {i.longitud ?? 'No disponible'}, {i.latitud ?? 'No disponible'}</p>
         {!i.evidencias.length && <p>Sin fotografías anexas; no se deduce ausencia de inspección.</p>}
         <ul>{i.evidencias.map(e => <li key={e.id}>{e.nombreOriginal} · {e.tipoMime} · {e.tamanoBytes} bytes · SHA-256 {e.sha256}
@@ -113,11 +118,12 @@ function Expediente({ token, jornada, vencer }: { token: string; jornada: string
       </article>)}
       {datos.puedeRegistrarInspeccion ? <FormularioInspeccion token={token} jornada={jornada} politica={datos.politicaEvidencias} guardado={guardado} fallo={fallo} />
         : <p>Sin permiso de registro de inspección. La consulta no concede facultad de escritura.</p>}
+      </>}, {id:'resultado',titulo:'Fiscalización humana',contenido:<>
       {datos.fiscalizacion && <section aria-label="Determinación histórica registrada"><h2>Resultado humano registrado</h2>
-        <p>{datos.fiscalizacion.resultado.codigo} · {datos.fiscalizacion.resultado.nombre}</p>
-        <p>Fiscalizador {datos.fiscalizacion.fiscalizadorUsuarioId} · Registro {datos.fiscalizacion.registradaEn} · Corte {datos.fiscalizacion.corteEvidenciaEn}</p>
+        <p>{datos.fiscalizacion.resultado.nombre}</p>
+        <p>Registro {fechaHoraBolivia(datos.fiscalizacion.registradaEn)} · Corte {fechaHoraBolivia(datos.fiscalizacion.corteEvidenciaEn)}</p>
         <p>{datos.fiscalizacion.observaciones}</p><p>Referencia de catálogo: {datos.fiscalizacion.resultado.referenciaAprobacion}</p>
-        <p>Inspecciones referenciadas: {datos.fiscalizacion.inspeccionesReferenciadas.join(', ') || 'Ninguna seleccionada'}.</p>
+        <p>Inspecciones referenciadas: {datos.fiscalizacion.inspeccionesReferenciadas.length}.</p>
         <p>GPS referenciados al emitir: {datos.fiscalizacion.antecedentes.gps.cantidad}. Identificadores conservados en el antecedente.</p>
         {(datos.fiscalizacion.posicionesNoReferenciadas > 0 || datos.fiscalizacion.inspeccionesPosteriores > 0) && <p role="status">
           Hay {datos.fiscalizacion.posicionesNoReferenciadas} posiciones no incluidas en el antecedente y {datos.fiscalizacion.inspeccionesPosteriores} inspecciones posteriores. La determinación original no se modifica; rectificación pendiente de procedimiento.</p>}
@@ -125,6 +131,7 @@ function Expediente({ token, jornada, vencer }: { token: string; jornada: string
       </section>}
       {datos.puedeEmitirResultado ? <FormularioDecisionFiscal token={token} jornada={jornada} expediente={datos} guardado={guardado} fallo={fallo} />
         : <p>No dispone de permiso para emitir resultados. Puede mantener una revisión sin dictamen.</p>}
-    </>}
+      </>}
+    ]} />}
   </>;
 }

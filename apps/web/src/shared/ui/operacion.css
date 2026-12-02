@@ -1,0 +1,50 @@
+/* Superficies operativas: mismos tokens que administración, sin alterar estados ni permisos. */
+.contenido-principal > main, .app-contenido > main { min-width: 0; }
+main { scroll-margin-top: 80px; }
+main > h1 { padding-block: .25rem; letter-spacing: -.025em; }
+main > section, main > form { margin-block: 1.25rem; }
+main > form { padding: 20px; background: var(--ct-superficie); border: 1px solid var(--ct-borde); border-radius: var(--ct-radio); }
+main table { width: 100%; border-collapse: collapse; background: var(--ct-superficie); font-size: .9rem; }
+main :is(th, td) { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ct-borde); overflow-wrap: anywhere; }
+main thead th { background: var(--ct-superficie-suave); font-size: .8rem; font-weight: 650; }
+main tbody tr:hover { background: #f5faf7; }
+main :is(article, section) { min-width: 0; }
+main fieldset { min-width: 0; border: 1px solid var(--ct-borde); border-radius: 6px; padding: 12px 16px; }
+main legend { font-weight: 650; padding-inline: 5px; }
+main button[type="submit"]:not(.boton) { background: var(--ct-primario); color: white; border-color: var(--ct-primario); }
+main button[type="submit"]:not(.boton):hover:not(:disabled) { background: #064633; }
+main details { margin-block: 12px; }
+main summary { cursor: pointer; font-weight: 600; padding-block: 10px; }
+main p { max-width: 100ch; }
+.ct-resumen-operativo { border-block: 1px solid var(--ct-borde); padding-block: 20px; }
+.ct-resumen-operativo > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ct-indicadores { display: grid; grid-template-columns: repeat(auto-fit,minmax(205px,1fr)); gap: 12px; }
+.ct-indicadores > div { border-left: 3px solid var(--ct-secundario); padding: 12px 16px; background: var(--ct-superficie); }
+.ct-indicadores dt { font-weight: 600; }
+.ct-indicadores dd { font-size: 1.9rem; font-weight: 700; margin: 4px 0; color: var(--ct-primario); }
+.ct-indicadores small { color: var(--ct-texto-suave); }
+.ct-seleccion-unica { border: 1px solid var(--ct-borde-fuerte); border-radius: 6px; background: var(--ct-superficie); }
+.ct-seleccion-unica > summary { padding: 12px; }
+.ct-seleccion-unica > fieldset { border: 0; margin: 0; }
+.ct-seleccion-fila { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 4px; margin: 4px 0; cursor: pointer; }
+.ct-seleccion-fila:has(input:checked) { background: #e6f3ee; outline: 1px solid var(--ct-secundario); }
+.ct-seleccion-fila small { display: block; font-weight: 400; color: var(--ct-texto-suave); }
+.ct-paginacion, .ct-herramientas-mapa { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 12px; }
+.ct-paginacion { justify-content: space-between; }
+.ct-herramientas-mapa label { display: flex; gap: 8px; align-items: center; }
+.ct-mapa { height: clamp(360px, 60vh, 720px); width: 100%; border: 1px solid var(--ct-borde); border-radius: 6px; }
+.ct-leyenda-mapa { display: flex; flex-wrap: wrap; gap: 16px; font-size: .85rem; padding-block: 12px; }
+.ct-leyenda-mapa span::before { content: ''; display: inline-block; width: 24px; margin-right: 7px; vertical-align: middle; border-top: 3px solid var(--ct-secundario); }
+.ct-leyenda-mapa .plan::before { border-color: #1565c0; border-top-style: dashed; }
+.ct-leyenda-mapa .inferencia::before { border-color: #6b7280; border-top-style: dashed; }
+@media (max-width: 680px) {
+  main > form { padding: 14px; }
+  main :is(th,td) { padding: 8px; }
+  .ct-resumen-operativo > header { align-items: start; flex-direction: column; }
+  .ct-indicadores { grid-template-columns: 1fr 1fr; }
+  .ct-tabla-evidencia thead { display: none; }
+  .ct-tabla-evidencia :is(tbody,tr,td) { display: block; }
+  .ct-tabla-evidencia tr { border: 1px solid var(--ct-borde); margin-bottom: 12px; padding: 8px; }
+  .ct-tabla-evidencia td::before { content: attr(data-etiqueta); display: block; font-weight: 650; font-size: .75rem; color: var(--ct-texto-suave); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; } }

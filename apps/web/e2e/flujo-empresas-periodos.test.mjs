@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
+import { abrirFormulario, pestana } from './interfaz.mjs';
 
 // Únicamente vía EmpresasPeriodosNavegadorIT. CU-04/CU-05 (A1): empresas operadoras y periodos de servicio por la interfaz real con JWT y
 // permisos municipales explícitos EMPRESAS_* y PERIODOS_*. Sin política de solapamiento inventada; sin permisos A4; D1 pendiente.
@@ -22,8 +24,10 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -43,6 +47,8 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
   const periodos = () => page.locator('section[aria-labelledby="periodos-titulo"] li');
   const alerta = () => page.locator('main > p[role="alert"]');
   const guardado = () => page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
+  // UX-02.1: formularios bajo pedido y pestañas en la empresa seleccionada.
+  const nuevaEmpresa = () => abrirFormulario(page, formEmpresa(), 'Nueva empresa');
   try {
     // ================= A1 con EMPRESAS_* y PERIODOS_* (sin PERSONAS_* ni VEHICULOS_*) =================
     await page.goto(new URL('/acceso', base).href);
@@ -52,8 +58,12 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     // Un permiso ausente de otra sección no oculta las autorizadas.
     await page.getByRole('note').filter({ hasText: 'Personas no disponibles:' }).waitFor();
     assert.equal(await alerta().count(), 0, 'La falta de PERSONAS_* no se presenta como error de empresas.');
+    // UX-02.1: tras un 403 confirmado de lectura no se exponen formularios ni datos de personas.
+    assert.equal(await page.getByRole('button', { name: 'Nueva persona' }).count(), 0);
+    assert.equal(await page.getByRole('form', { name: 'Datos de persona' }).count(), 0);
 
     // ---- CU-04: registro, validación, NIT único, edición ----
+    await nuevaEmpresa();
     await formEmpresa().getByRole('button', { name: 'Crear empresa' }).click();
     assert.equal(escrituras.length, 0, 'Razón social obligatoria: sin petición.');
     await formEmpresa().getByLabel('Razón social').fill(d.nueva);
@@ -62,6 +72,7 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     await formEmpresa().getByRole('button', { name: 'Crear empresa' }).click();
     await guardado();
     await fila(d.nueva).getByRole('cell', { name: d.nit, exact: true }).waitFor();
+    await nuevaEmpresa();
     await formEmpresa().getByLabel('Razón social').fill(d.duplicada);
     await formEmpresa().getByLabel('NIT').fill(d.nit);
     await formEmpresa().getByRole('button', { name: 'Crear empresa' }).click();
@@ -77,8 +88,12 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     // ---- CU-05: periodos de la empresa nueva (coexistentes permitidos, fechas inválidas rechazadas) ----
     await fila(d.nueva).getByRole('button', { name: 'Seleccionar empresa' }).click();
     await page.getByRole('heading', { name: `Empresa seleccionada: ${d.nueva}` }).waitFor();
+    await pestana(page, 'Personal');
     await page.getByRole('note').filter({ hasText: 'Personal no disponible:' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Registrar vínculo de personal' }).count(), 0, 'Lectura de personal denegada: sin formulario.');
+    await pestana(page, 'Periodos');
     const crearPeriodo = async (inicio, fin) => {
+      await abrirFormulario(page, formPeriodo(), 'Nuevo periodo');
       await formPeriodo().getByLabel('Inicio del periodo').fill(inicio);
       await formPeriodo().getByLabel('Fin del periodo').fill(fin);
       await formPeriodo().getByRole('button', { name: /^(Crear|Guardar) periodo$/ }).click();
@@ -119,22 +134,29 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
 
     // ================= Lector (solo *_CONSULTAR): consulta, no modifica =================
     await salir();
-    await ingresar(d.lector);
+    const jwtLector = await ingresar(d.lector);
     await abrir();
     await fila(d.nueva).waitFor();
     const antes = escrituras.length;
-    await formEmpresa().getByLabel('Razón social').fill(`Intento lector ${d.nit}`);
-    await formEmpresa().getByRole('button', { name: 'Crear empresa' }).click();
-    await alerta().filter({ hasText: /\S/ }).waitFor();
+    // UX-02.3: capacidad de consulta oculta gestión; la llamada directa conserva el 403 real.
+    for (const name of ['Nueva empresa','Editar empresa','Desactivar empresa','Activar empresa'])
+      assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+    const denegada = await page.evaluate(async ({token,razonSocial}) => (await fetch('/api/empresas-operadoras', {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({razonSocial})})).status,{token:jwtLector,razonSocial:`Intento lector ${d.nit}`});
+    assert.equal(denegada,403,'El servidor sigue rechazando la escritura directa del lector.');
     assert.equal(escrituras.length, antes + 1);
     assert.equal(await fila(`Intento lector ${d.nit}`).count(), 0);
 
     // ================= Cuenta sin permisos =================
     await salir();
-    await ingresar(d.sinPermiso);
-    await abrir();
-    await alerta().filter({ hasText: /\S/ }).waitFor();
+    const token = await ingresar(d.sinPermiso);
+    // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin tablas ni formularios de registro.
+    assert.ok(await sinEnlaceEnInicio(page, 'Gestionar empresas, periodos y personal'), 'Sin acceso ofrecido.');
+    await irA(page, '/operadores');
+    await esperarSinAutorizacion(page);
+    for (const api of ['/api/empresas-operadoras', '/api/personas', '/api/vehiculos', '/api/periodos-servicio'])
+      assert.equal(await estadoApi(page, base, token, api), 403, `El servidor deniega ${api}.`);
     assert.equal(await page.locator('section[aria-labelledby="empresas-titulo"] tbody tr').count(), 0, 'Sin permiso: no se exponen empresas.');
+    assert.equal(await page.getByRole('form', { name: 'Datos de empresa' }).count(), 0, 'Sin formularios de registro.');
     assert.deepEqual(errores, [], 'Sin errores de página.');
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     assert.equal((await contexto.cookies()).length, 0);

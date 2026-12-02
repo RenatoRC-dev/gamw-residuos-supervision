@@ -8,6 +8,7 @@ public record ContextoOperativoJornada(Periodo periodo, RutaReferencia ruta, Veh
         UUID vinculoPersonaEmpresaId, UUID vinculoVehiculoEmpresaId) {
     public record Periodo(UUID id, LocalDate fechaInicio, LocalDate fechaFin,
             UUID empresaOperadoraId, String razonSocial) { }
-    public record RutaReferencia(UUID rutaId, String codigo, String nombre, UUID rutaVersionId, int numeroVersion) { }
+    public record RutaReferencia(UUID rutaId, String codigo, String nombre, UUID rutaVersionId, int numeroVersion,
+            tools.jackson.databind.JsonNode geometria) { }
     public record VehiculoAsignado(UUID id, String placa, Integer anio) { }
 }

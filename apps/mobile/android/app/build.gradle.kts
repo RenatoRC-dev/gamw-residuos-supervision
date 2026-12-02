@@ -30,7 +30,7 @@ android {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         // Solo el arnés opt-in: UID, SQLite y KeyStore separados de la app normal.
         applicationId = if (integracionAislada) "bo.gob.warnes.gamw.gamw_mobile.it" else "bo.gob.warnes.gamw.gamw_mobile"
-        manifestPlaceholders["gamwAppLabel"] = if (integracionAislada) "GAMW - pruebas aisladas" else "gamw_mobile"
+        manifestPlaceholders["gamwAppLabel"] = if (integracionAislada) "GAMW - pruebas aisladas" else "CiviTraza"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion // Almacenamiento seguro Android (KeyStore / AES-GCM).

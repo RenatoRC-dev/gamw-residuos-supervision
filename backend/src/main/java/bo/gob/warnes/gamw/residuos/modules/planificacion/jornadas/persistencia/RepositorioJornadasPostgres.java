@@ -10,7 +10,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class RepositorioJornadasPostgres implements RepositorioJornadas {
     private final JdbcTemplate jdbc;
-    public RepositorioJornadasPostgres(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final tools.jackson.databind.ObjectMapper json;
+    public RepositorioJornadasPostgres(JdbcTemplate jdbc, tools.jackson.databind.ObjectMapper json) { this.jdbc = jdbc; this.json = json; }
     public void insertar(Jornada j) {
         jdbc.update("""
                 INSERT INTO jornada(id,periodo_servicio_id,ruta_version_id,inicio_programado,fin_programado,jornada_antecedente_id,motivo_reprogramacion,vigente,creado_en,actualizado_en)
@@ -27,7 +28,7 @@ public class RepositorioJornadasPostgres implements RepositorioJornadas {
                 SELECT j.id AS jornada_id,a.id AS asignacion_id,j.inicio_programado,j.fin_programado,
                        j.vigente,a.vigente_desde,a.vigente_hasta,
                        ps.id AS periodo_id,ps.fecha_inicio,ps.fecha_fin,ps.empresa_operadora_id,e.razon_social,
-                       r.id AS ruta_id,r.codigo,r.nombre,rv.id AS ruta_version_id,rv.numero_version,
+                       r.id AS ruta_id,r.codigo,r.nombre,rv.id AS ruta_version_id,rv.numero_version,ST_AsGeoJSON(rv.geometria) AS geometria_ruta,
                        ve.id AS vehiculo_id,ve.placa,ve.anio,a.vinculo_persona_empresa_id,a.vinculo_vehiculo_empresa_id
                 FROM asignacion_jornada a JOIN jornada j ON j.id=a.jornada_id
                 JOIN vinculo_persona_empresa v ON v.id=a.vinculo_persona_empresa_id
@@ -45,7 +46,7 @@ public class RepositorioJornadasPostgres implements RepositorioJornadas {
                     new ContextoOperativoJornada.Periodo(r.getObject("periodo_id",UUID.class),r.getObject("fecha_inicio",java.time.LocalDate.class),
                         r.getObject("fecha_fin",java.time.LocalDate.class),r.getObject("empresa_operadora_id",UUID.class),r.getString("razon_social")),
                     new ContextoOperativoJornada.RutaReferencia(r.getObject("ruta_id",UUID.class),r.getString("codigo"),r.getString("nombre"),
-                        r.getObject("ruta_version_id",UUID.class),r.getInt("numero_version")),
+                        r.getObject("ruta_version_id",UUID.class),r.getInt("numero_version"),json.readTree(r.getString("geometria_ruta"))),
                     new ContextoOperativoJornada.VehiculoAsignado(r.getObject("vehiculo_id",UUID.class),r.getString("placa"),r.getObject("anio",Integer.class)),
                     r.getObject("vinculo_persona_empresa_id",UUID.class),r.getObject("vinculo_vehiculo_empresa_id",UUID.class))),personaId);
     }

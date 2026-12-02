@@ -1,72 +1,67 @@
+import { useCapacidades } from '../../../../app/capacidades';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRegistroOperativo as api, type PersonaNatural, type EmpresaOperadora, type PeriodoServicio,
-  type VinculoPersonaEmpresa, type FuncionOperativa } from '../api/registroOperativo';
+import { apiRegistroOperativo as api, type EmpresaOperadora, type PeriodoServicio } from '../api/registroOperativo';
 import './operadores.css';
+import { PersonalEmpresa } from '../componentes/PersonalEmpresa';
 import { SeccionVehiculos } from '../componentes/SeccionVehiculos';
+import { Icono } from '../../../../shared/ui/Icono';
+import { EncabezadoPagina } from '../../../../shared/ui/Institucional';
+import { Pestanas } from '../../../../shared/ui/Pestanas';
+import { esDenegacion } from '../../../../shared/api/http';
 
 const opcional = (valor: FormDataEntryValue | null) => String(valor ?? '').trim() || null;
 const texto = (datos: FormData, clave: string) => String(datos.get(clave) ?? '');
+type Seccion = 'general' | 'periodos' | 'personal' | 'vehiculos';
 
+// CU-04/05/06/07. Las escrituras no tienen una señal previa de autorización en la API: los formularios
+// se ofrecen bajo pedido y el servidor decide (403 visible). Una LECTURA denegada (403 confirmado)
+// oculta los datos y formularios de esa sección.
 export function PaginaOperadores() {
+  const { efectivas } = useCapacidades();
+  const puedeEmpresa = efectivas?.municipales.includes('EMPRESAS_GESTIONAR') === true;
+  const puedePeriodo = efectivas?.municipales.includes('PERIODOS_GESTIONAR') === true;
   const [empresas, setEmpresas] = useState<EmpresaOperadora[]>([]);
-  const [personas, setPersonas] = useState<PersonaNatural[]>([]);
-  const [funciones, setFunciones] = useState<FuncionOperativa[]>([]);
   const [empresaId, setEmpresaId] = useState('');
   const [empresaEditada, setEmpresaEditada] = useState<EmpresaOperadora | null>(null);
-  const [personaEditada, setPersonaEditada] = useState<PersonaNatural | null>(null);
   const [periodos, setPeriodos] = useState<PeriodoServicio[]>([]);
-  const [personal, setPersonal] = useState<VinculoPersonaEmpresa[]>([]);
   const [periodoEditado, setPeriodoEditado] = useState<PeriodoServicio | null>(null);
-  const [vinculoEditado, setVinculoEditado] = useState<VinculoPersonaEmpresa | null>(null);
-  const [personaId, setPersonaId] = useState('');
   const [revision, setRevision] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
-  const [clavePersona, setClavePersona] = useState(0);
   const [claveEmpresa, setClaveEmpresa] = useState(0);
   const [clavePeriodo, setClavePeriodo] = useState(0);
-  const [claveVinculo, setClaveVinculo] = useState(0);
+  // Formularios bajo pedido (contextuales).
+  const [formEmpresa, setFormEmpresa] = useState(false);
+  const [formPeriodo, setFormPeriodo] = useState(false);
+  const [seccion, setSeccion] = useState<Seccion>('general');
+  const [busquedaEmpresa, setBusquedaEmpresa] = useState(''), [estadoEmpresas, setEstadoEmpresas] = useState('todas');
 
   // Cada sección se carga por separado: los permisos municipales son independientes (EMPRESAS_*, PERIODOS_*, PERSONAS_*,
   // VEHICULOS_*). Que falte uno no debe ocultar las secciones autorizadas; cada falta se informa en su propia sección.
-  const [errorPersonas, setErrorPersonas] = useState('');
-  const [errorPeriodos, setErrorPeriodos] = useState('');
-  const [errorPersonal, setErrorPersonal] = useState('');
-  const motivo = (r: PromiseRejectedResult, porDefecto: string) => r.reason instanceof Error ? r.reason.message : porDefecto;
+  const [errorEmpresas, setErrorEmpresas] = useState(''), [empresasDenegadas, setEmpresasDenegadas] = useState(false);
+  const [errorPeriodos, setErrorPeriodos] = useState(''), [periodosDenegados, setPeriodosDenegados] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     setCargando(true);
-    Promise.allSettled([api.empresas(abort.signal), api.personas(abort.signal), api.funciones(abort.signal)])
-      .then(([e, p, f]) => {
-        if (abort.signal.aborted) return;
-        if (e.status === 'fulfilled') setEmpresas(e.value); else { setEmpresas([]); setError(motivo(e, 'No se pudo cargar el registro de empresas.')); }
-        if (p.status === 'fulfilled' && f.status === 'fulfilled') { setPersonas(p.value); setFunciones(f.value); setErrorPersonas(''); }
-        else { setPersonas([]); setFunciones([]); setErrorPersonas(motivo((p.status === 'rejected' ? p : f) as PromiseRejectedResult, 'No se pudo cargar personas.')); }
-      })
+    api.empresas(abort.signal).then(e=>{if(!abort.signal.aborted){setEmpresas(e);setErrorEmpresas('');setEmpresasDenegadas(false);}})
+      .catch(e=>{if(!abort.signal.aborted){setEmpresas([]);setEmpresasDenegadas(esDenegacion(e));setErrorEmpresas(e instanceof Error?e.message:'No se pudo cargar empresas.');}})
       .finally(() => { if (!abort.signal.aborted) setCargando(false); });
     return () => abort.abort();
   }, [revision]);
 
   useEffect(() => {
     const abort = new AbortController();
-    setPeriodos([]); setPersonal([]); setErrorPeriodos(''); setErrorPersonal('');
-    if (empresaId) {
-      Promise.allSettled([api.periodos(empresaId, abort.signal), api.personal(empresaId, abort.signal)])
-        .then(([p, v]) => {
-          if (abort.signal.aborted) return;
-          if (p.status === 'fulfilled') setPeriodos(p.value); else setErrorPeriodos(motivo(p, 'No se pudo cargar los periodos.'));
-          if (v.status === 'fulfilled') setPersonal(v.value); else setErrorPersonal(motivo(v, 'No se pudo cargar el personal.'));
-        });
-    }
+    setPeriodos([]);setErrorPeriodos('');setPeriodosDenegados(false);
+    if(empresaId)api.periodos(empresaId,abort.signal).then(p=>{if(!abort.signal.aborted)setPeriodos(p);}).catch(e=>{if(!abort.signal.aborted){setErrorPeriodos(e instanceof Error?e.message:'No se pudo cargar períodos.');setPeriodosDenegados(esDenegacion(e));}});
     return () => abort.abort();
   }, [empresaId, revision]);
 
   useEffect(() => {
-    setPeriodoEditado(null); setVinculoEditado(null);
-    setClavePeriodo(c => c + 1); setClaveVinculo(c => c + 1);
+    setPeriodoEditado(null);setFormPeriodo(false);
+    setClavePeriodo(c => c + 1);
   }, [empresaId]);
 
   async function ejecutar(accion: () => Promise<void>) {
@@ -75,23 +70,19 @@ export function PaginaOperadores() {
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.'); }
     finally { setGuardando(false); }
   }
+  const abrirEmpresa = (e: EmpresaOperadora | null) => { setEmpresaEditada(e); setFormEmpresa(true); setClaveEmpresa(c => c + 1); };
+  const cerrarEmpresa = () => { setEmpresaEditada(null); setFormEmpresa(false); setClaveEmpresa(c => c + 1); };
+  const abrirPeriodo = (p: PeriodoServicio | null) => { setPeriodoEditado(p); setFormPeriodo(true); setClavePeriodo(c => c + 1); };
+  const cerrarPeriodo = () => { setPeriodoEditado(null); setFormPeriodo(false); setClavePeriodo(c => c + 1); };
+
   function guardarEmpresa(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const datos = new FormData(event.currentTarget);
     void ejecutar(async () => {
       const entrada = { nit: opcional(datos.get('nit')), razonSocial: texto(datos, 'razonSocial'), nombreComercial: opcional(datos.get('nombreComercial')) };
       const empresa = empresaEditada ? await api.actualizarEmpresa(empresaEditada.id, entrada) : await api.crearEmpresa(entrada);
-      setEmpresaId(empresa.id); setEmpresaEditada(null); setClaveEmpresa(c => c + 1);
-    });
-  }
-  function guardarPersona(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const datos = new FormData(event.currentTarget);
-    void ejecutar(async () => {
-      const entrada = { ci: texto(datos, 'ci'), nombres: texto(datos, 'nombres'), apellidoPaterno: opcional(datos.get('apellidoPaterno')),
-        apellidoMaterno: opcional(datos.get('apellidoMaterno')), telefono: opcional(datos.get('telefono')) };
-      const persona = personaEditada ? await api.actualizarPersona(personaEditada.id, entrada) : await api.crearPersona(entrada);
-      setPersonaId(persona.id); setPersonaEditada(null); setClavePersona(c => c + 1);
+      if (!empresaEditada) setSeccion('general');
+      setEmpresaId(empresa.id); cerrarEmpresa();
     });
   }
   function guardarPeriodo(event: FormEvent<HTMLFormElement>) {
@@ -101,122 +92,118 @@ export function PaginaOperadores() {
       const entrada = { fechaInicio: texto(datos, 'fechaInicio'), fechaFin: texto(datos, 'fechaFin') };
       if (periodoEditado) await api.actualizarPeriodo(empresaId, periodoEditado.id, entrada);
       else await api.crearPeriodo(empresaId, entrada);
-      setPeriodoEditado(null); setClavePeriodo(c => c + 1);
-    });
-  }
-  function guardarVinculo(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const datos = new FormData(event.currentTarget);
-    void ejecutar(async () => {
-      const entrada = { fechaInicio: texto(datos, 'fechaInicio'), fechaFin: opcional(datos.get('fechaFin')),
-        activo: datos.has('activo') };
-      if (vinculoEditado) await api.actualizarVinculo(empresaId, vinculoEditado.id, entrada);
-      else {
-        const funcionOperativaIds = datos.getAll('funcionOperativaIds').map(String);
-        if (!funcionOperativaIds.length) throw new Error('Seleccione al menos una función operativa activa.');
-        await api.crearVinculo(empresaId, personaId, { ...entrada, funcionOperativaIds });
-      }
-      setVinculoEditado(null); setClaveVinculo(c => c + 1);
+      cerrarPeriodo();
     });
   }
   const empresaSeleccionada = empresas.find(e => e.id === empresaId);
-  const personaSeleccionada = personas.find(p => p.id === personaId);
   const ocupado = cargando || guardando;
+  const estado = (activo: boolean, femenino = false) =>
+    <span className={`chip ${activo ? 'chip-exito' : 'chip-neutro'}`}>{activo ? (femenino ? 'Activa' : 'Activo') : (femenino ? 'Inactiva' : 'Inactivo')}</span>;
+  const nota = (prefijo: string, detalle: string) => <p role="note" className="aviso aviso-advertencia">{prefijo}: {detalle}</p>;
+  const empresasVisibles = empresas.filter(e => [e.razonSocial, e.nombreComercial, e.nit].filter(Boolean).join(' ').toLocaleLowerCase('es').includes(busquedaEmpresa.trim().toLocaleLowerCase('es'))
+    && (estadoEmpresas === 'todas' || e.activo === (estadoEmpresas === 'activas')));
 
-  return <main className="operadores">
-    <Link to="/">Inicio</Link>
-    <h1>Registro de operadores</h1>
-    <p>Empresas, periodos y personal operativo. Las funciones operativas no son roles de acceso al sistema.</p>
-    {error && <p role="alert">{error}</p>}
-    {(cargando || guardando || mensaje) && <p role="status">{guardando ? 'Guardando…' : cargando ? 'Cargando…' : mensaje}</p>}
-    <fieldset disabled={ocupado} className="registro-operativo"><legend>Administración del registro operativo</legend>
-      <section aria-labelledby="empresas-titulo">
-        <h2 id="empresas-titulo">Empresas operadoras</h2>
-        <table><thead><tr><th>Razón social</th><th>NIT</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody>{empresas.map(e => <tr key={e.id}><td>{e.razonSocial}</td><td>{e.nit ?? 'Sin NIT'}</td><td>{e.activo ? 'Activa' : 'Inactiva'}</td><td>
-            <button onClick={() => { setEmpresaId(e.id); setError(''); }}>Seleccionar empresa</button>
-            <button onClick={() => { setEmpresaEditada(e); setClaveEmpresa(c => c + 1); }}>Editar empresa</button>
-            <button onClick={() => void ejecutar(async () => { await api.estadoEmpresa(e.id, !e.activo); })}>{e.activo ? 'Desactivar empresa' : 'Activar empresa'}</button>
-          </td></tr>)}</tbody></table>
-        {!empresas.length && <p>No hay empresas registradas.</p>}
-        <form key={`empresa-${claveEmpresa}`} onSubmit={guardarEmpresa} aria-label="Datos de empresa">
-          <h3>{empresaEditada ? 'Editar empresa' : 'Registrar empresa'}</h3>
-          <label>Razón social<input name="razonSocial" required defaultValue={empresaEditada?.razonSocial ?? ''} /></label>
-          <label>NIT<input name="nit" defaultValue={empresaEditada?.nit ?? ''} /></label>
-          <label>Nombre comercial<input name="nombreComercial" defaultValue={empresaEditada?.nombreComercial ?? ''} /></label>
-          <button type="submit">{empresaEditada ? 'Guardar empresa' : 'Crear empresa'}</button>
-          {empresaEditada && <button type="button" onClick={() => { setEmpresaEditada(null); setClaveEmpresa(c => c + 1); }}>Cancelar edición de empresa</button>}
-        </form>
-      </section>
-      <section aria-labelledby="personas-titulo">
-        <h2 id="personas-titulo">Personas naturales</h2>
-        <p>Identidad independiente de la empresa. Cerrar un vínculo no elimina la persona.</p>
-        {errorPersonas && <p role="note">Personas no disponibles: {errorPersonas}</p>}
-        <label>Persona existente<select value={personaId} onChange={e => setPersonaId(e.target.value)}>
-          <option value="">Seleccione una persona</option>
-          {personas.map(p => <option key={p.id} value={p.id}>{p.ci} · {p.nombres} {p.apellidoPaterno ?? ''} {p.apellidoMaterno ?? ''}{p.activo ? '' : ' · Inactiva'}</option>)}
-        </select></label>
-        {personaSeleccionada && <>
-          <button onClick={() => { setPersonaEditada(personaSeleccionada); setClavePersona(c => c + 1); }}>Editar persona</button>
-          <button onClick={() => void ejecutar(async () => { await api.estadoPersona(personaSeleccionada.id, !personaSeleccionada.activo); })}>{personaSeleccionada.activo ? 'Desactivar persona' : 'Activar persona'}</button>
-        </>}
-        <form key={`persona-${clavePersona}`} onSubmit={guardarPersona} aria-label="Datos de persona">
-          <h3>{personaEditada ? 'Editar persona' : 'Registrar persona'}</h3>
-          <label>CI<input name="ci" required defaultValue={personaEditada?.ci ?? ''} /></label>
-          <label>Nombres<input name="nombres" required defaultValue={personaEditada?.nombres ?? ''} /></label>
-          <label>Apellido paterno<input name="apellidoPaterno" defaultValue={personaEditada?.apellidoPaterno ?? ''} /></label>
-          <label>Apellido materno<input name="apellidoMaterno" defaultValue={personaEditada?.apellidoMaterno ?? ''} /></label>
-          <label>Teléfono<input name="telefono" defaultValue={personaEditada?.telefono ?? ''} /></label>
-          <button type="submit">{personaEditada ? 'Guardar persona' : 'Crear persona'}</button>
-          {personaEditada && <button type="button" onClick={() => { setPersonaEditada(null); setClavePersona(c => c + 1); }}>Cancelar edición de persona</button>}
-        </form>
-      </section>
-      {empresaSeleccionada ? <section aria-labelledby="empresa-seleccionada-titulo">
-        <h2 id="empresa-seleccionada-titulo">Empresa seleccionada: {empresaSeleccionada.razonSocial}</h2>
-        <section aria-labelledby="periodos-titulo">
-          <h3 id="periodos-titulo">Periodos de servicio</h3>
-          {errorPeriodos && <p role="note">Periodos no disponibles: {errorPeriodos}</p>}
-          <p>Se conservan los periodos históricos (activos e inactivos). Los periodos pueden coexistir: no se aplica una política de solapamiento.</p>
-          <ul>{periodos.map(p => <li key={p.id}>{p.fechaInicio} — {p.fechaFin} · {p.activo ? 'Activo' : 'Inactivo'}
-            <button onClick={() => { setPeriodoEditado(p); setClavePeriodo(c => c + 1); }}>Editar periodo</button>
-            <button onClick={() => void ejecutar(async () => { await api.estadoPeriodo(empresaId, p.id, !p.activo); })}>{p.activo ? 'Desactivar periodo' : 'Activar periodo'}</button>
-          </li>)}</ul>
-          <form key={`periodo-${empresaId}-${clavePeriodo}`} onSubmit={guardarPeriodo} aria-label="Datos de periodo">
-            <label>Inicio del periodo<input name="fechaInicio" type="date" required defaultValue={periodoEditado?.fechaInicio ?? ''} /></label>
-            <label>Fin del periodo<input name="fechaFin" type="date" required defaultValue={periodoEditado?.fechaFin ?? ''} /></label>
-            <button type="submit">{periodoEditado ? 'Guardar periodo' : 'Crear periodo'}</button>
-            {periodoEditado && <button type="button" onClick={() => { setPeriodoEditado(null); setClavePeriodo(c => c + 1); }}>Cancelar edición de periodo</button>}
-          </form>
+  const panelGeneral = empresaSeleccionada && <section aria-labelledby="general-titulo" className="bloque-registro">
+    <h3 id="general-titulo" className="visualmente-oculto">Datos generales</h3>
+    <dl className="lista-datos lista-datos-compacta">
+      <div><dt>Razón social</dt><dd>{empresaSeleccionada.razonSocial}</dd></div>
+      <div><dt>Nombre comercial</dt><dd>{empresaSeleccionada.nombreComercial ?? 'Sin nombre comercial'}</dd></div>
+      <div><dt>NIT</dt><dd>{empresaSeleccionada.nit ?? 'No registrado'}</dd></div>
+      <div><dt>Estado</dt><dd>{estado(empresaSeleccionada.activo, true)}</dd></div>
+    </dl>
+    <p className="texto-secundario">Desactivar la empresa conserva sus periodos, vínculos y jornadas. Use las pestañas para gestionar cada registro.</p>
+  </section>;
+
+  const panelPeriodos = <section aria-labelledby="periodos-titulo" className="bloque-registro">
+    <div className="panel-cabecera">
+      <h3 id="periodos-titulo">Periodos de servicio</h3>
+      {!periodosDenegados && puedePeriodo && !formPeriodo && <button type="button" className="boton boton-secundario boton-compacto" onClick={() => abrirPeriodo(null)}>
+        <Icono nombre="calendario" tamano={16} />Nuevo periodo</button>}
+    </div>
+    {errorPeriodos && nota('Periodos no disponibles', errorPeriodos)}
+    {!periodosDenegados && <>
+      <p className="texto-secundario">Se conservan los periodos históricos (activos e inactivos). Los periodos pueden coexistir: no se aplica una política de solapamiento.</p>
+      {!periodos.length && !errorPeriodos && <p className="estado-vacio-texto">Sin periodos registrados para esta empresa.</p>}
+      <ul className="lista-registros">{periodos.map(p => <li key={p.id} className={periodoEditado?.id === p.id ? 'fila-seleccionada' : undefined}>
+        <span className="fila-registro-texto">{p.fechaInicio} — {p.fechaFin} · {estado(p.activo)}</span>
+        <span className="fila-acciones">
+          {puedePeriodo && <button className="boton-tabla" onClick={() => abrirPeriodo(p)}>Editar periodo</button>}
+          {puedePeriodo && <button className="boton-tabla" onClick={() => void ejecutar(async () => { await api.estadoPeriodo(empresaId, p.id, !p.activo); })}>{p.activo ? 'Desactivar periodo' : 'Activar periodo'}</button>}
+        </span>
+      </li>)}</ul>
+      {puedePeriodo && formPeriodo && <form key={`periodo-${empresaId}-${clavePeriodo}`} onSubmit={guardarPeriodo} aria-label="Datos de periodo" className="formulario-registro">
+        <h4>{periodoEditado ? `Editar periodo ${periodoEditado.fechaInicio} — ${periodoEditado.fechaFin}` : 'Nuevo periodo de servicio'}</h4>
+        <div className="formulario-linea">
+          <label>Inicio del periodo<input name="fechaInicio" type="date" required defaultValue={periodoEditado?.fechaInicio ?? ''} /></label>
+          <label>Fin del periodo<input name="fechaFin" type="date" required defaultValue={periodoEditado?.fechaFin ?? ''} /></label>
+        </div>
+        <div className="acciones-formulario">
+          <button type="submit" className="boton boton-primario">{periodoEditado ? 'Guardar periodo' : 'Crear periodo'}</button>
+          <button type="button" className="boton boton-texto" onClick={cerrarPeriodo}>{periodoEditado ? 'Cancelar edición de periodo' : 'Cancelar'}</button>
+        </div>
+      </form>}
+    </>}
+  </section>;
+
+  // Contratos conservados: etiquetas, nombres de botones, regiones y texto de cada fila («inicio — fin · Estado»).
+  return <main className="pagina operadores">
+    <Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link>
+    <EncabezadoPagina seccion="Administración" titulo="Registro de operadores" descripcion="Consulte las empresas, sus períodos de servicio y los recursos vinculados."/>
+    {error && <p role="alert" className="aviso aviso-error">{error}</p>}
+    {(cargando || guardando || mensaje) && <p role="status" className={mensaje && !cargando && !guardando ? 'aviso aviso-exito' : 'estado-carga'}>{guardando ? 'Guardando…' : cargando ? 'Cargando…' : mensaje}</p>}
+    <fieldset disabled={ocupado} className="registro-operativo"><legend className="visualmente-oculto">Administración del registro operativo</legend>
+      <div className="operadores-rejilla">
+        <section aria-labelledby="empresas-titulo" className="tarjeta bloque-registro">
+          <div className="panel-cabecera">
+            <h2 id="empresas-titulo">Empresas operadoras {empresas.length > 0 && <span className="chip chip-neutro">{empresas.length}</span>}</h2>
+            {!empresasDenegadas && puedeEmpresa && !formEmpresa && <button type="button" className="boton boton-secundario boton-compacto" onClick={() => abrirEmpresa(null)}>
+              <Icono nombre="edificio" tamano={16} />Nueva empresa</button>}
+          </div>
+          <p className="texto-secundario ayuda-registro">Seleccione una empresa para consultar sus períodos y recursos.</p>
+          {!empresasDenegadas && empresas.length > 0 && <div className="filtros-empresas" role="search" aria-label="Filtrar empresas cargadas">
+            <label>Buscar empresas<input type="search" value={busquedaEmpresa} onChange={e => setBusquedaEmpresa(e.target.value)} placeholder="Razón social, nombre comercial o NIT" /></label>
+            <label>Estado de las empresas<select value={estadoEmpresas} onChange={e => setEstadoEmpresas(e.target.value)}><option value="todas">Todos los estados</option><option value="activas">Activas</option><option value="inactivas">Inactivas</option></select></label>
+          </div>}
+          {errorEmpresas && nota('Empresas no disponibles', errorEmpresas)}
+          {empresas.length > 0 && empresasVisibles.length === 0 && <p className="estado-vacio-texto">No hay empresas que coincidan con los filtros.</p>}
+          {empresasVisibles.length > 0 && <div className="tabla-contenedor"><table className="tabla tabla-empresas">
+            <thead><tr><th scope="col">Razón social</th><th scope="col">NIT</th><th scope="col">Estado</th><th scope="col"><span className="visualmente-oculto">Acciones</span></th></tr></thead>
+            <tbody>{empresasVisibles.map(e => <tr key={e.id} className={e.id === empresaId ? 'fila-seleccionada' : undefined}>
+              <td data-etiqueta="Razón social">{e.razonSocial}</td><td data-etiqueta="NIT">{e.nit ?? 'Sin NIT'}</td><td data-etiqueta="Estado">{estado(e.activo, true)}</td><td className="celda-acciones" data-etiqueta="Acciones">
+                <button className="boton-tabla boton-tabla-principal" aria-pressed={e.id === empresaId} onClick={() => { setEmpresaId(e.id); setError(''); }}>Seleccionar empresa</button>
+                {puedeEmpresa && <button className="boton-tabla" onClick={() => abrirEmpresa(e)}>Editar empresa</button>}
+                {puedeEmpresa && <button className="boton-tabla" onClick={() => void ejecutar(async () => { await api.estadoEmpresa(e.id, !e.activo); })}>{e.activo ? 'Desactivar empresa' : 'Activar empresa'}</button>}
+              </td></tr>)}</tbody></table></div>}
+          {!empresas.length && !errorEmpresas && !cargando && <p className="estado-vacio-texto">No hay empresas registradas.</p>}
+          {puedeEmpresa && formEmpresa && <form key={`empresa-${claveEmpresa}`} onSubmit={guardarEmpresa} aria-label="Datos de empresa" className="formulario-registro">
+            <h3>{empresaEditada ? 'Editar empresa' : 'Registrar empresa'}</h3>
+            <div className="campos-rejilla">
+              <label>Razón social<input name="razonSocial" required defaultValue={empresaEditada?.razonSocial ?? ''} /></label>
+              <label>NIT<input name="nit" defaultValue={empresaEditada?.nit ?? ''} /></label>
+              <label>Nombre comercial<input name="nombreComercial" defaultValue={empresaEditada?.nombreComercial ?? ''} /></label>
+            </div>
+            <div className="acciones-formulario">
+              <button type="submit" className="boton boton-primario">{empresaEditada ? 'Guardar empresa' : 'Crear empresa'}</button>
+              <button type="button" className="boton boton-texto" onClick={cerrarEmpresa}>{empresaEditada ? 'Cancelar edición de empresa' : 'Cancelar'}</button>
+            </div>
+          </form>}
         </section>
-        <section aria-labelledby="personal-titulo">
-          <h3 id="personal-titulo">Personal de la empresa</h3>
-          {errorPersonal && <p role="note">Personal no disponible: {errorPersonal}</p>}
-          <ul>{personal.map(v => <li key={v.id}>{v.persona.ci} · {v.persona.nombres} · {v.fechaInicio} — {v.fechaFin ?? 'Sin cierre'} · {v.activo ? 'Activo' : 'Inactivo'}
-            <span> · {v.funcionesOperativas.map(f => f.nombre).join(', ') || 'Sin funciones asignadas'}</span>
-            <button onClick={() => { setVinculoEditado(v); setPersonaId(v.personaId); setClaveVinculo(c => c + 1); }}>Editar vínculo</button>
-          </li>)}</ul>
-          <form key={`vinculo-${empresaId}-${claveVinculo}`} onSubmit={guardarVinculo} aria-label="Datos de vínculo">
-            <p>{vinculoEditado ? 'Editar vínculo histórico' : 'Asociar persona a la empresa'}</p>
-            <label>Persona del vínculo<select required value={vinculoEditado?.personaId ?? personaId} disabled={!!vinculoEditado} onChange={e => setPersonaId(e.target.value)}>
-              <option value="">Seleccione una persona</option>
-              {personas.map(p => <option key={p.id} value={p.id}>{p.ci} · {p.nombres}</option>)}
-            </select></label>
-            <label>Inicio del vínculo<input name="fechaInicio" type="date" required readOnly={!!vinculoEditado} defaultValue={vinculoEditado?.fechaInicio ?? ''} /></label>
-            <label>Fin del vínculo<input name="fechaFin" type="date" defaultValue={vinculoEditado?.fechaFin ?? ''} /></label>
-            <label><input name="activo" type="checkbox" defaultChecked={vinculoEditado?.activo ?? true} />Vínculo activo</label>
-            {vinculoEditado ? <p>Funciones históricas: {vinculoEditado.funcionesOperativas.map(f => f.nombre).join(', ')}.
-              Para cambiar funciones, cierre/desactive este vínculo y cree uno nuevo para la misma persona.</p> :
-            <fieldset><legend>Funciones operativas (seleccione al menos una; no son roles de seguridad)</legend>
-              {funciones.filter(f => f.activo).map(f => <label key={f.id}>
-                <input type="checkbox" name="funcionOperativaIds" value={f.id} />{f.nombre}
-              </label>)}
-            </fieldset>}
-            <button type="submit">{vinculoEditado ? 'Guardar vínculo' : 'Asociar persona'}</button>
-            {vinculoEditado && <button type="button" onClick={() => { setVinculoEditado(null); setClaveVinculo(c => c + 1); }}>Nuevo vínculo</button>}
-          </form>
-        </section>
-        <SeccionVehiculos key={empresaId} empresaId={empresaId} empresaNombre={empresaSeleccionada.razonSocial} />
-      </section> : <p>Seleccione o registre una empresa para gestionar sus periodos, personal y vehículos.</p>}
+
+      </div>
+      {empresaSeleccionada ? <section aria-labelledby="empresa-seleccionada-titulo" className="tarjeta empresa-detalle">
+        <div className="empresa-detalle-cabecera">
+          <span className="tarjeta-area-icono"><Icono nombre="edificio" /></span>
+          <div><h2 id="empresa-seleccionada-titulo">Empresa seleccionada: {empresaSeleccionada.razonSocial}</h2>
+            <p className="texto-secundario">{empresaSeleccionada.nombreComercial ?? 'Sin nombre comercial'} · NIT {empresaSeleccionada.nit ?? 'no registrado'} · {empresaSeleccionada.activo ? 'Activa' : 'Inactiva'}</p></div>
+        </div>
+        <Pestanas id="empresa" etiqueta={`Registros de ${empresaSeleccionada.razonSocial}`} activa={seccion} alCambiar={s => setSeccion(s as Seccion)} pestanas={[
+          { id: 'general', titulo: 'General', contenido: panelGeneral },
+          { id: 'periodos', titulo: 'Periodos', resumen: periodosDenegados ? undefined : periodos.length, contenido: panelPeriodos },
+          { id: 'personal', titulo: 'Personal', contenido: seccion==='personal'?<PersonalEmpresa key={empresaId} empresaId={empresaId}/>:null },
+          { id: 'vehiculos', titulo: 'Vehículos', contenido: <SeccionVehiculos key={empresaId} empresaId={empresaId} empresaNombre={empresaSeleccionada.razonSocial} /> },
+        ]} />
+      </section> : !empresasDenegadas && <div className="tarjeta estado-vacio"><span className="estado-acceso-icono"><Icono nombre="edificio" tamano={26} /></span>
+        <div><h2>Sin empresa seleccionada</h2><p className="texto-secundario">Seleccione o registre una empresa para gestionar sus periodos, personal y vehículos.</p></div></div>}
     </fieldset>
   </main>;
 }

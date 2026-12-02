@@ -15,7 +15,7 @@ public class RepositorioAdministracionUsuariosPostgres implements RepositorioAdm
     private static Instant fecha(ResultSet r,String c) throws SQLException { var t=r.getTimestamp(c);return t==null?null:t.toInstant(); }
     private static final String CUENTA="""
         SELECT u.id,u.persona_natural_id,u.nombre_usuario,u.activo,u.creado_en,u.actualizado_en,p.nombres,p.apellido_paterno,p.apellido_materno,
-         (EXISTS(SELECT 1 FROM concesion_permiso c WHERE c.usuario_id=u.id AND c.revocado_en IS NULL
+         (EXISTS(SELECT 1 FROM concesion_municipal_efectiva c WHERE c.usuario_id=u.id AND c.revocado_en IS NULL
            AND c.permiso IN ('USUARIOS_CONSULTAR','USUARIOS_GESTIONAR','PERMISOS_ADMINISTRAR'))
           OR EXISTS(SELECT 1 FROM facultad_delegacion f WHERE f.administrador_id=u.id AND f.revocado_en IS NULL)) AS protegida
         FROM usuario u JOIN persona_natural p ON p.id=u.persona_natural_id

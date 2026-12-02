@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 import { elegirJornadaPaginada } from './paginacion.mjs';
 
 // Únicamente vía TrayectoriaMunicipalNavegadorIT. CU-16 (A3): trayectoria GPS histórica de una jornada con JWT y permiso municipal
@@ -23,8 +24,10 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -36,10 +39,10 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
   const elegir = async id => {
     await abrir();
     await elegirJornadaPaginada(page, 'Jornada autorizada', 'Más jornadas', id);
-    await page.getByText(`Jornada: ${id}`, { exact: false }).waitFor();
+    await page.locator(`section[data-jornada="${id}"]`).waitFor();
   };
   const filas = () => page.locator('tbody tr');
-  const columna = async n => filas().evaluateAll((rs, i) => rs.map(r => r.children[i].textContent), n);
+  const columna = async n => filas().evaluateAll((rs, i) => rs.map(r => r.dataset[['captura','capturado','recibido','coordenadas','precision','asignacion'][i]]), n);
   try {
     await page.goto(new URL('/acceso', base).href);
     await ingresar(d.municipal);
@@ -73,7 +76,7 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     assert.deepEqual(await columna(4), d.orden.map(p => String(p.precision)));
     assert.deepEqual(await columna(5), d.orden.map(() => d.asignacionVarias), 'Vínculo con la asignación original.');
     assert.ok(Date.parse(d.orden[0].recibidoEn) > Date.parse(d.orden[3].recibidoEn), 'La primera por captura fue la última recibida (sincronización tardía).');
-    await page.getByText(`Versión histórica: ${d.versionOriginal}.`, { exact: false }).waitFor();
+    await page.locator(`section[data-version-ruta="${d.versionOriginal}"]`).waitFor();
     await page.getByRole('heading', { name: /· versión 1$/ }).waitFor();
     await page.getByText('Los intervalos sin muestras no acreditan recorrido.', { exact: false }).waitFor();
     // Línea inferida: solo al activarla, y rotulada.
@@ -85,7 +88,7 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     // ---- Jornada con versión posterior de ruta: cada una conserva su referencia ----
     await elegir(d.j.v2);
     await page.getByRole('heading', { name: /· versión 2$/ }).waitFor();
-    await page.getByText(`Versión histórica: ${d.versionNueva}.`, { exact: false }).waitFor();
+    await page.locator(`section[data-version-ruta="${d.versionNueva}"]`).waitFor();
 
     // ---- Paginación (500 + 5) con advertencia explícita de vista parcial ----
     await elegir(d.j.paginada);
@@ -112,9 +115,12 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
       await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-      await ingresar(nombre);
-      await abrir();
-      await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+      const token = await ingresar(nombre);
+      // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin datos ni formularios.
+      assert.ok(await sinEnlaceEnInicio(page, 'Consultar trayectoria GPS de jornada'), `${nombre}: sin acceso ofrecido.`);
+      await irA(page, '/trayectorias');
+      await esperarSinAutorizacion(page);
+      assert.equal(await estadoApi(page, base, token, '/api/trayectorias/jornadas?limite=1&desplazamiento=0'), 403, `${nombre}: el servidor deniega.`);
       assert.equal(await page.locator('option[value]:not([value=""])').count(), 0, `${nombre}: sin jornadas.`);
       assert.equal(await filas().count(), 0);
       for (const id of Object.values(d.j)) assert.equal(await page.getByText(id).count(), 0);

@@ -1,3 +1,4 @@
+import { SeleccionContextoHistorico } from '../componentes/SeleccionContextoHistorico';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
@@ -50,10 +51,7 @@ function Historial({ jornadaId, elegir }: { jornadaId: string; elegir: (id: stri
     <form onSubmit={buscar} aria-label="Filtros del historial">
       <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>{' '}
       <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>{' '}
-      <label>Periodo (ID) <input value={filtros.periodoId} onChange={e => setFiltros({ ...filtros, periodoId: e.target.value })} /></label>{' '}
-      <label>Empresa (ID) <input value={filtros.empresaId} onChange={e => setFiltros({ ...filtros, empresaId: e.target.value })} /></label>{' '}
-      <label>Ruta (ID) <input value={filtros.rutaId} onChange={e => setFiltros({ ...filtros, rutaId: e.target.value })} /></label>{' '}
-      <label>Jornada (ID) <input value={filtros.jornadaId} onChange={e => setFiltros({ ...filtros, jornadaId: e.target.value })} /></label>{' '}
+      <SeleccionContextoHistorico valor={filtros} cambiar={c => setFiltros(f => ({...f,...c}))} />
       <button type="submit" disabled={cargando}>Buscar</button>{' '}
       <button type="button" onClick={() => { setFiltros(VACIO); setAplicados(null); setLista(null); setError(''); }}>Limpiar</button>
       <p>Las fechas se interpretan como fecha de servicio en America/La_Paz. Para filtrar por empresa, periodo o ruta use «Filtrar» en un resultado. Los nombres de empresa, vehículo y persona son los registrados hoy en el maestro; la identidad (ID), el periodo, la versión de ruta y las asignaciones son las históricas de la jornada.</p>
@@ -96,14 +94,13 @@ function DetalleJornadaHistorica({ id, volver, elegir }: { id: string; volver: (
       .catch(e => { if (!abort.signal.aborted) setError(mensaje(e)); });
     return () => abort.abort();
   }, [id]);
-  return <section aria-label="Detalle histórico de jornada">
+  return <section aria-label="Detalle histórico de jornada" data-empresa-id={datos?.jornada.empresa.id}>
     <p><button type="button" onClick={volver}>← Volver a resultados</button></p>
     {error && <p role="alert">{error}</p>}
     {!datos && !error && <p role="status">Cargando detalle…</p>}
     {datos && <>
       <h2>Jornada {formato(datos.jornada.inicioProgramado)}</h2>
       <dl>
-        <dt>Empresa operadora del periodo original — identidad histórica (ID)</dt><dd>{datos.jornada.empresa.id}</dd>
         <dt>Nombre actual de esa empresa en el maestro (puede diferir del vigente al momento de la jornada)</dt><dd>{datos.jornada.empresa.razonSocial}</dd>
         <dt>Periodo de servicio</dt><dd>{datos.jornada.periodo.fechaInicio} → {datos.jornada.periodo.fechaFin}</dd>
         <dt>Ruta y versión originales</dt><dd>{datos.jornada.ruta.nombre} · versión {datos.jornada.ruta.numeroVersion} (vigencia {formato(datos.jornada.ruta.vigenteDesde)} → {formato(datos.jornada.ruta.vigenteHasta)})</dd>
@@ -115,8 +112,8 @@ function DetalleJornadaHistorica({ id, volver, elegir }: { id: string; volver: (
         {' '}— {c.empresa.razonSocial}, v{c.ruta.numeroVersion}, {c.vigente ? 'vigente' : 'sustituida'}{c.motivoReprogramacion ? `, motivo: ${c.motivoReprogramacion}` : ''}</li>)}</ol>
       <h3>Historial de asignaciones de recursos</h3>
       {datos.asignaciones.length === 0 ? <p>No hay asignaciones registradas para esta jornada.</p>
-        : <table><thead><tr><th>Desde</th><th>Hasta</th><th>Vehículo (placa actual del maestro)</th><th>Responsable (nombre actual del maestro)</th><th>Vínculos históricos (ID)</th><th>Motivo</th></tr></thead>
-          <tbody>{datos.asignaciones.map(a => <tr key={a.id}><td>{formato(a.vigenteDesde)}</td><td>{a.vigenteHasta ? formato(a.vigenteHasta) : 'Abierta'}</td><td>{a.placa}</td><td>{a.responsable}</td><td>{a.vinculoVehiculoEmpresaId} / {a.vinculoPersonaEmpresaId}</td><td>{a.motivoCambio ?? '—'}</td></tr>)}</tbody></table>}
+        : <table><thead><tr><th>Desde</th><th>Hasta</th><th>Vehículo (placa actual del maestro)</th><th>Responsable (nombre actual del maestro)</th><th>Motivo</th></tr></thead>
+          <tbody>{datos.asignaciones.map(a => <tr key={a.id}><td>{formato(a.vigenteDesde)}</td><td>{a.vigenteHasta ? formato(a.vigenteHasta) : 'Abierta'}</td><td>{a.placa}</td><td>{a.responsable}</td><td>{a.motivoCambio ?? '—'}</td></tr>)}</tbody></table>}
       <h3>Evidencias (vistas existentes)</h3>
       <p>El recuento solo se muestra cuando su cuenta tiene el permiso propio de cada módulo. «Acceso no permitido» no significa que no existan registros. El GPS y las inspecciones son evidencia; no concluyen cumplimiento.</p>
       <ul>{datos.enlaces.map(l => <li key={l.modulo}><Link to={l.ruta}>{l.modulo}</Link> — <strong>{ETIQUETA[l.estado] ?? l.estado}{l.cantidad !== null ? ` (${l.cantidad})` : ''}</strong>. {l.nota}</li>)}</ul>

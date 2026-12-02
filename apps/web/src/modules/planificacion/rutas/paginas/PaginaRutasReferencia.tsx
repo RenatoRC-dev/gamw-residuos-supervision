@@ -3,12 +3,16 @@ import { Link } from 'react-router-dom';
 import { apiRutas, type Ruta, type RutaVersion } from '../api/rutas';
 import { MapaRuta, type ComandosMapaRuta } from '../componentes/MapaRuta';
 import { validarLineString, type GeometriaLineString } from '../modelo/geometria';
+import { SeleccionBuscable } from '../../../../shared/ui/SeleccionBuscable';
+import { useCapacidades } from '../../../../app/capacidades';
 
 function fechaHoraLocal(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 
 export function PaginaRutasReferencia() {
+  const { efectivas } = useCapacidades();
+  const puedeGestionar = efectivas?.municipales?.includes('RUTAS_GESTIONAR') === true;
   const [rutas, setRutas] = useState<Ruta[]>([]);
   const [seleccionada, setSeleccionada] = useState<Ruta | null>(null);
   const [versiones, setVersiones] = useState<RutaVersion[]>([]);
@@ -79,18 +83,16 @@ export function PaginaRutasReferencia() {
   return <main className="pagina-rutas">
     <Link to="/">Inicio</Link>
     <h1>Rutas operativas de referencia</h1>
-    <p>POC local. No se incluyen rutas ni límites oficiales precargados. Digitalizar una referencia no certifica recolección.</p>
+    <p>Consulte la referencia territorial o conserve un cambio como una nueva versión. Digitalizar una ruta no certifica recolección.</p>
     {error && <p role="alert" className="error">{error}</p>}
     {message && <p role="status" className="success">{message}</p>}
     <div className="disposicion-rutas">
-      <MapaRuta ref={map} persistida={persistida?.geometria ?? null} alCambiarBorrador={setBorrador} disabled={busy} />
+      <MapaRuta ref={map} persistida={persistida?.geometria ?? null} alCambiarBorrador={setBorrador} disabled={busy || !puedeGestionar} editable={puedeGestionar} />
       <aside>
-        <button type="button" onClick={nuevaRuta} disabled={busy}>Nueva ruta</button>
-        <label>Ruta guardada<select aria-label="Ruta guardada" value={seleccionada?.id ?? ''} disabled={busy}
-          onChange={event => { const id = event.target.value; if (id) void ejecutar(() => cargar(id)); else nuevaRuta(); }}>
-          <option value="">Seleccione una ruta</option>
-          {rutas.map(ruta => <option key={ruta.id} value={ruta.id}>{ruta.codigo} · {ruta.nombre}</option>)}
-        </select></label>
+        {puedeGestionar && <button type="button" onClick={nuevaRuta} disabled={busy}>Nueva ruta</button>}
+        <SeleccionBuscable etiqueta="Ruta guardada" valor={seleccionada?.id ?? ''} disabled={busy}
+          opciones={rutas.map(r => ({id:r.id,nombre:r.nombre,detalle:r.codigo}))}
+          cambiar={id => { if (id) void ejecutar(() => cargar(id)); else nuevaRuta(); }} />
         {persistida && <section aria-label="Versión persistida">
           <label>Versión<select aria-label="Versión" value={persistida.numeroVersion} disabled={busy}
             onChange={event => { const numeroVersion = Number(event.target.value); if (seleccionada) void ejecutar(() => cargar(seleccionada.id, numeroVersion)); }}>
@@ -98,9 +100,9 @@ export function PaginaRutasReferencia() {
           </select></label>
           <p>Vigencia desde {persistida.vigenteDesde}{persistida.vigenteHasta ? ` hasta ${persistida.vigenteHasta}` : ' · abierta'}</p>
           <button type="button" disabled={busy} onClick={() => { if (seleccionada) void ejecutar(() => cargar(seleccionada.id, persistida.numeroVersion)); }}>Recargar versión</button>
-          <button type="button" disabled={busy} onClick={iniciarVersion}>Editar como nueva versión</button>
+          {puedeGestionar && <button type="button" disabled={busy} onClick={iniciarVersion}>Editar como nueva versión</button>}
         </section>}
-        <form onSubmit={guardar}>
+        {puedeGestionar && <form onSubmit={guardar}>
           <h2>{agregar ? 'Nueva versión' : seleccionada ? 'Ruta recuperada' : 'Crear ruta'}</h2>
           <label>Código<input required maxLength={64} value={codigo} disabled={busy || !!seleccionada} onChange={event => setCodigo(event.target.value)} /></label>
           <label>Nombre<input required maxLength={160} value={nombre} disabled={busy || !!seleccionada} onChange={event => setNombre(event.target.value)} /></label>
@@ -108,7 +110,7 @@ export function PaginaRutasReferencia() {
           <label>Motivo del cambio<input maxLength={500} value={motivoCambio} disabled={busy || (!!seleccionada && !agregar)} onChange={event => setMotivoCambio(event.target.value)} /></label>
           <p>{borrador ? `${borrador.coordinates.length} posiciones en el borrador` : 'Sin borrador terminado'}</p>
           <button type="submit" disabled={busy || !borrador || (!!seleccionada && !agregar)}>{busy ? 'Procesando…' : agregar ? 'Guardar nueva versión' : 'Guardar ruta'}</button>
-        </form>
+        </form>}
       </aside>
     </div>
   </main>;

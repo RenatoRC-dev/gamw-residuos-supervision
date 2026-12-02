@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { abrirFormulario, pestana } from './interfaz.mjs';
 
 // Únicamente vía VehiculosPersonalNavegadorIT. CU-06 (vehículos) y CU-07 (responsables operativos) por la interfaz real con JWT y
 // permisos municipales explícitos (A1). Sin catálogos, políticas de solapamiento ni cuentas móviles inventadas; D1 pendiente.
@@ -24,6 +25,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await (await login).json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -54,6 +56,11 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
   const formVinculoVehicular = () => page.getByRole('form', { name: 'Vínculo vehicular' });
   const vinculosVehiculares = () => seccionVehiculos().locator('li');
   const listo = () => page.getByRole('status').filter({ hasText: 'Guardando…' }).waitFor({ state: 'detached' });
+  // UX-02.1: formularios bajo pedido y pestañas de la empresa seleccionada (Personal, Vehículos).
+  const abrirPersona = () => abrirFormulario(page, formPersona(), 'Nueva persona');
+  const abrirVinculo = async () => { await pestana(page, 'Personal'); await abrirFormulario(page, formVinculo(), 'Registrar vínculo de personal'); };
+  const abrirVehiculo = async () => { await pestana(page, 'Vehículos'); await abrirFormulario(page, formVehiculo(), 'Registrar vehículo'); };
+  const abrirVinculoVehicular = async () => { await pestana(page, 'Vehículos'); await abrirFormulario(page, formVinculoVehicular(), 'Vincular un vehículo'); };
   const listoVehicular = () => page.getByRole('status').filter({ hasText: 'Consultando registro vehicular…' }).waitFor({ state: 'detached' });
   try {
     // ================= A1 con PERSONAS_*, VEHICULOS_* y EMPRESAS_CONSULTAR =================
@@ -63,11 +70,13 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await fila(d.empresaA).waitFor();
 
     // ---- CU-07: persona sin cuenta de acceso (CA-07-01) y CI único (E1) ----
+    await abrirPersona();
     await formPersona().getByLabel('CI').fill(d.ci);
     await formPersona().getByLabel('Nombres').fill(d.nombres);
     await formPersona().getByRole('button', { name: 'Crear persona' }).click();
     await listo();
     await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
+    await abrirPersona();
     await formPersona().getByLabel('CI').fill(d.ci);
     await formPersona().getByLabel('Nombres').fill('Duplicado sintético');
     await formPersona().getByRole('button', { name: 'Crear persona' }).click();
@@ -77,6 +86,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
 
     // ---- CU-07: vínculo histórico con funciones válidas (CA-07-02/03) ----
     await seleccionar(d.empresaA);
+    await abrirVinculo();
     await formVinculo().getByLabel('Inicio del vínculo').fill('2026-01-01');
     const antesSinFuncion = escrituras.length;
     await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
@@ -93,6 +103,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await formVinculo().getByLabel('Vínculo activo').uncheck();
     await formVinculo().getByRole('button', { name: 'Guardar vínculo' }).click();
     await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-01-01 — 2026-03-31 · Inactivo` }).filter({ hasText: 'Conductor' }).waitFor();
+    await abrirVinculo();
     await formVinculo().getByLabel('Inicio del vínculo').fill('2026-04-01');
     await formVinculo().getByLabel('Supervisor de empresa', { exact: true }).check();
     await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
@@ -109,10 +120,14 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await formVinculo().getByRole('button', { name: 'Nuevo vínculo' }).click();
 
     // ---- CU-06: vehículo independiente con placa única (CA-06-01, E1) y vínculo histórico (CA-06-03) ----
+    await abrirVehiculo();
     await formVehiculo().getByLabel('Placa').fill(d.placa);
     await formVehiculo().getByRole('button', { name: 'Crear vehículo' }).click();
     await listoVehicular();
     await seccionVehiculos().getByRole('status').filter({ hasText: 'Cambios vehiculares guardados.' }).waitFor();
+    // Tras registrar el vehículo se ofrece directamente su vínculo con la empresa.
+    await formVinculoVehicular().waitFor();
+    await abrirVehiculo();
     await formVehiculo().getByLabel('Placa').fill(d.placa);
     await formVehiculo().getByRole('button', { name: 'Crear vehículo' }).click();
     await alertaVehicular().filter({ hasText: 'ya existe' }).waitFor();
@@ -136,17 +151,20 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
 
     // ---- CA-06-07 y CA-07-06: el mismo vehículo y la misma persona operan para otra empresa y regresan ----
     await seleccionar(d.empresaB);
+    await abrirVinculoVehicular();
     await formVinculoVehicular().getByLabel('Vehículo del vínculo').selectOption({ label: d.placa });
     await formVinculoVehicular().getByLabel('Inicio del vínculo vehicular').fill('2026-04-01');
     await formVinculoVehicular().getByLabel('Fin del vínculo vehicular').fill('2026-06-30');
     await formVinculoVehicular().getByRole('button', { name: 'Vincular vehículo' }).click();
     await vinculosVehiculares().filter({ hasText: `${d.placa} · 2026-04-01 — 2026-06-30 · Activo` }).waitFor();
+    await abrirVinculo();
     await formVinculo().getByLabel('Persona del vínculo').selectOption({ label: `${d.ci} · ${d.nombres}` });
     await formVinculo().getByLabel('Inicio del vínculo').fill('2026-05-01');
     await formVinculo().getByLabel('Conductor', { exact: true }).check();
     await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
     await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-05-01 — Sin cierre · Activo` }).waitFor();
     await seleccionar(d.empresaA);
+    await abrirVinculoVehicular();
     await formVinculoVehicular().getByLabel('Vehículo del vínculo').selectOption({ label: d.placa });
     await formVinculoVehicular().getByLabel('Inicio del vínculo vehicular').fill('2026-07-01');
     await formVinculoVehicular().getByRole('button', { name: 'Vincular vehículo' }).click();
@@ -156,19 +174,21 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
 
     // ================= Lector (solo *_CONSULTAR): consulta, no modifica =================
     await salir();
-    await ingresar(d.lector);
+    const jwtLector = await ingresar(d.lector);
     await abrir();
     await seleccionar(d.empresaA);
+    await pestana(page, 'Personal');
     await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-04-01` }).waitFor();
+    await pestana(page, 'Vehículos');
     await vinculosVehiculares().filter({ hasText: `${d.placa} · 2026-07-01` }).waitFor();
     const antes = escrituras.length;
-    await formPersona().getByLabel('CI').fill(`${d.ci}-LECTOR`);
-    await formPersona().getByLabel('Nombres').fill('Intento lector');
-    await formPersona().getByRole('button', { name: 'Crear persona' }).click();
-    await alerta().filter({ hasText: /\S/ }).waitFor();
-    await formVehiculo().getByLabel('Placa').fill(`${d.placa}L`);
-    await formVehiculo().getByRole('button', { name: 'Crear vehículo' }).click();
-    await alertaVehicular().filter({ hasText: /\S/ }).waitFor();
+    // UX-02.3: sin gestión visible; se mantienen ambos rechazos 403 mediante API directa.
+    for (const name of ['Nueva persona','Registrar vehículo','Editar vehículo','Vincular un vehículo','Crear marca'])
+      assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+    for (const [ruta,datos] of [['/api/personas',{ci:`${d.ci}-LECTOR`,nombres:'Intento lector'}],['/api/vehiculos',{placa:`${d.placa}L`}]]) {
+      const estado=await page.evaluate(async ({token,ruta,datos})=>(await fetch(ruta,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(datos)})).status,{token:jwtLector,ruta,datos});
+      assert.equal(estado,403,`El servidor rechaza escritura directa: ${ruta}`);
+    }
     assert.equal(escrituras.length, antes + 2, 'El lector intenta dos escrituras y ambas son rechazadas por el servidor.');
     assert.deepEqual(errores, [], 'Sin errores de página.');
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

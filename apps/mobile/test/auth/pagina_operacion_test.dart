@@ -81,6 +81,7 @@ class _Backend extends ClienteBackend {
         'usuarioId':usuario,'personaNaturalId':usuario,'nombreUsuario':nombre};
     }
     if(sinRed) throw const SocketException('Sin conexión');
+    if(ruta=='autenticacion/cierre') return null;
     if(ruta=='mis-jornadas') {
       if(token==otroId) return [];
       return [_jornadaAsignada()];

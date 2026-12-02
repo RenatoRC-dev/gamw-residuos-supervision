@@ -4,11 +4,14 @@ import 'package:flutter/foundation.dart';
 import '../../../../shared/api/cliente_backend.dart';
 import '../../../../shared/auth/almacen_sesion_seguro.dart';
 import '../../../../shared/auth/sesion.dart';
+import '../../../../shared/auth/acceso_conductor.dart';
 import '../aplicacion/cola_ejecucion.dart';
 import '../dominio/evento_ejecucion_local.dart';
 import '../infraestructura/cliente_ejecucion_autenticada.dart';
 import '../infraestructura/cache_jornadas.dart';
 import 'contexto_jornada_asignada.dart';
+import '../../../../shared/auth/primer_acceso.dart';
+import 'mapa_jornada.dart';
 import '../../incidencias/presentacion/panel_incidencias.dart';
 import '../persistencia/almacen_eventos_sqlite.dart';
 import '../../gps/infraestructura/captura_gps_android.dart';
@@ -107,6 +110,7 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
     setState(() { _ocupado = true; _aviso = null; });
     try {
       await _sesiones!.iniciar(_nombre.text, _clave.text);
+      if (_sesiones!.actual?.cambioContrasenaRequerido == true) return;
       await _prepararCuentaGps();
       await _refrescarEventos();
       await _cargarJornadas();
@@ -121,6 +125,7 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
     final revision = ++_revisionJornadas;
     final usuario = _sesiones!.actual?.usuarioId;
     if(usuario==null) return;
+    if (_sesiones!.actual!.cambioContrasenaRequerido) return;
     if(_cache!=null) {
       try {
         final guardadas=await _cache!.leer(usuario);
@@ -190,6 +195,7 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
 
   Future<void> _recuperarGps({bool pedirPermisos=false}) async {
     if(_gps==null || _sesiones?.actual==null) return;
+    if (_sesiones!.actual!.cambioContrasenaRequerido) return;
     try {
       await _prepararCuentaGps();
       if(_sesiones?.actual==null) return;
@@ -277,7 +283,7 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
 
   Future<void> _salir() async {
     await _detenerGps();
-    try { await _sesiones!.cerrar(); }
+    try { await _sesiones!.cerrarRemoto(); }
     on Object { _mostrar('No se pudo borrar la sesión segura; la sesión en memoria está cerrada.'); }
     if (mounted) setState(() { _jornadas = []; _asignacion = null; });
   }
@@ -313,13 +319,11 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
       if (_aviso != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_aviso!)),
       if (_sesiones == null) const Text('Preparando aplicación…')
       else if (sesion == null) ...[
-        const Text('Acceso GAMW'),
-        const Text('Autentíquese para operar. Sus registros pendientes se conservan al cerrar o vencer la sesión.'),
-        TextField(controller: _nombre, decoration: const InputDecoration(labelText: 'Nombre de usuario'), autocorrect: false),
-        TextField(controller: _clave, decoration: const InputDecoration(labelText: 'Contraseña'), obscureText: true,
-          enableSuggestions: false, autocorrect: false),
-        FilledButton(onPressed: _ocupado ? null : _entrar, child: const Text('Ingresar')),
+        AccesoConductor(nombre:_nombre,clave:_clave,ocupado:_ocupado,entrar:_entrar),
+      ] else if (sesion.cambioContrasenaRequerido) ...[
+        PrimerAcceso(sesiones: _sesiones!, salir: _salir, completado: () async { await _prepararCuentaGps(); await _refrescarEventos(); await _cargarJornadas(); await _recuperarGps(); }),
       ] else ...[
+        Text('Mi cuenta',style:Theme.of(context).textTheme.titleLarge),
         Text('Sesión: ${sesion.nombreUsuario}'),
         TextButton(onPressed: _salir, child: const Text('Cerrar sesión')),
         const Text('Mis jornadas'),
@@ -331,6 +335,9 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
           onChanged: _capturando ? null : (valor) { setState(() => _asignacion = valor); unawaited(_consultarEjecucion()); }),
         if (seleccion != null)
           ContextoJornadaAsignada(key: ValueKey(_asignacion), jornada: seleccion),
+        if (seleccion != null)
+          MapaJornada(key: ValueKey('mapa:$_asignacion'), jornada: seleccion,
+            muestras: _posiciones.where((p) => p.usuarioIdCaptura == sesion.usuarioId && p.asignacionJornadaId == _asignacion).map((p) => [p.longitud, p.latitud]).toList()),
         Wrap(spacing: 12, children: [
           FilledButton(onPressed: _cola == null || seleccion == null || _capturando || inicioConocido || seleccion['vigente'] != true || !intervaloPropio
             ? null : () => _registrar(TipoEventoEjecucion.inicio), child: const Text('Registrar INICIO')),

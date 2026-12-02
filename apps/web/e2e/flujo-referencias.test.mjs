@@ -1,6 +1,8 @@
+import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 
 // Únicamente vía ReferenciasEspacialesNavegadorIT. CU-10: dibujo real sobre el lienzo WebGL de MapLibre/Terra Draw, persistencia en PostGIS y
 // verificación del render leyendo píxeles. Coordenadas y radio sintéticos (no oficiales). Base compartida: el listado que recibe la página se
@@ -39,8 +41,10 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -82,7 +86,7 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await abrir();
     assert.equal(await contar(MORADO), 0, 'Sin referencias propias todavía: nada persistido pintado.');
     await page.getByLabel('Nombre').fill(`Punto sintético ${d.sufijo}`);
-    await page.getByLabel('Versión de ruta').selectOption(d.rutaVersion);
+    await seleccionarReferencia(page, 'Versión de ruta', d.rutaVersion);
     await page.getByLabel('Motivo del registro, cambio o cierre').fill('Registro sintético de prueba');
     await page.getByRole('button', { name: 'Guardar referencia' }).click();
     await page.getByRole('alert').filter({ hasText: 'Dibuje o seleccione una geometría y su versión de ruta.' }).waitFor();
@@ -165,10 +169,14 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
 
     // ================= Cuenta sin permiso espacial =================
     await salir();
-    await ingresar(d.sinPermiso);
-    await abrir().catch(() => {});
-    await page.getByRole('alert').filter({ hasText: 'Permiso explícito de consulta/gestión espacial requerido.' }).waitFor();
+    const token = await ingresar(d.sinPermiso);
+    // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin mapa, listado ni formulario.
+    assert.ok(await sinEnlaceEnInicio(page, 'Gestionar referencias espaciales'), 'Sin acceso ofrecido.');
+    await irA(page, '/referencias');
+    await esperarSinAutorizacion(page);
+    assert.equal(await estadoApi(page, base, token, `/api/referencias-espaciales?rutaVersionId=${d.rutaVersion}`), 403, 'El servidor deniega la consulta espacial.');
     assert.equal(await items().count(), 0);
+    assert.equal(await page.locator('[aria-label="Editor de referencias espaciales"]').count(), 0);
     assert.deepEqual(errores, [], 'Sin errores de página.');
   } catch (fallo) {
     console.log(`DIAG fallo: ${String(fallo?.message ?? fallo).split('\n')[0].slice(0, 300)}`);

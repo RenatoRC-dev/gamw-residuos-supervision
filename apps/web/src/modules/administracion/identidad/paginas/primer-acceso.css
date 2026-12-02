@@ -1,0 +1,11 @@
+/* V26 — Primer acceso: misma composición que el acceso institucional. */
+.primer-acceso .formulario-acceso { display: grid; gap: 8px; }
+.primer-acceso .formulario-acceso > label:not(.casilla) { font-weight: 600; font-size: .88rem; margin-top: 6px; }
+.primer-acceso .formulario-acceso input:not([type=checkbox]) { min-height: 44px; padding: 10px 12px; border: 1px solid var(--ct-borde-fuerte); border-radius: 8px; font: inherit; }
+.primer-acceso .formulario-acceso input:focus-visible { outline: none; border-color: var(--ct-secundario); box-shadow: 0 0 0 3px rgba(15, 118, 110, .22); }
+.primer-acceso .formulario-acceso input[aria-invalid="true"] { border-color: var(--ct-peligro); }
+.primer-acceso .casilla { display: flex; align-items: center; gap: 8px; font-size: .9rem; margin: 4px 0; }
+.primer-acceso-etiqueta { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 3px 10px; border-radius: 999px; background: #ECFDF5; color: var(--ct-primario); font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.primer-acceso-reglas { list-style: none; margin: 6px 0 10px; padding: 12px 14px; display: grid; gap: 6px; border-radius: 10px; background: var(--ct-superficie-suave); font-size: .86rem; color: var(--ct-texto-suave); }
+.primer-acceso-reglas li { display: flex; align-items: center; gap: 8px; }
+.primer-acceso-reglas li.cumple { color: var(--ct-exito); font-weight: 600; }

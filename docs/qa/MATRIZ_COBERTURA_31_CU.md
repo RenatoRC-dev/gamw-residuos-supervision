@@ -672,3 +672,30 @@ CI `834ed7c`: Engineering foundation (run 45906725618) **PASS** (`PermisosAdmini
 ## 9. Distinción final
 
 Los 10 CU «IMPLEMENTED» (01, 04, 05, 06, 07, 11, 12, 22, 24, 29) lo son en sentido **técnico**. Ningún CU tiene aceptación institucional; GPS físico, batería y comportamiento por fabricante siguen **PENDING** (QA en dispositivo real).
+
+
+## 37. UX-02.4 — Estándar institucional de administración
+
+RF-02 / CU-02/03: cuentas y perfiles separados, búsqueda global cliente sobre todas las páginas autorizadas, filtros y páginas de diez, detalle compacto, perfiles legibles, selección/retiro múltiples, restricciones y revisión única. Sin doble conteo de concesiones cubiertas por base ni borrado de antecedentes. Directorio recargado tras confirmación; efectivos, facultades, múltiples asignaciones y ámbitos siguen siendo autoritativos en el servidor. RF-03/04 / CU-04/05/06/07: operadores usa encabezado/tokens compartidos y conserva acciones por capacidad de escritura explícita.
+
+Verificado: 102/102 frontend (26 archivos), build, 55/55 PostgreSQL/JWT, 2/2 activación y cinco flujos de navegador aislados. RBAC repetido 7/7 con retiro múltiple y JWT comprobado después de confirmar edición. Siete cuentas QA, cinco perfiles, lectura/cancelación sobre QA persistente y hashes iguales de 44 tablas originales. Capturas 15 antes/24 después a 1440/1024/390, sin desborde/errores JS en los flujos capturados. Sin migraciones/API/backend/seeds nuevos, limpieza Docker o cambios de políticas.
+
+Ver [estándar durable](../ui-ux/ESTANDAR_UI_UX_CIVITRAZA.md) y [resultados UX-02.4](../ui-ux/UX-02.4_ESTANDAR_INSTITUCIONAL.md). **CU y conteo global sin cambios; D1/PENDING-12 y CU-25 siguen bloqueados.** Sin aprobación GAMW, certificación formal de accesibilidad, CI completa o móvil físico. UX-03 no iniciado.
+
+## 36. UX-02.3 — RBAC funcional exclusivo de QA · RF-02 / CU-02/03
+
+Cambio de producto autorizado por PO para el entorno local aislado, sin aprobación institucional GAMW. V22–V23 implementan roles QA versionados, asignaciones, base + adicionales − exclusiones, revisión de impacto compartido, lotes atómicos, idempotencia, facultades existentes y auditoría. La activación permanece apagada por defecto y solo admite perfil/base/loopback QA explícitos. V1–V21 intactas; concesiones anteriores conservadas. A1 protegido; sin autogestión ni delegación administrativa por HTTP; A5 no obtiene dashboard web.
+
+Verificación: 55/55 IT PostgreSQL/JWT, propietario y no propietario, cinco flujos reales de navegador, exclusiones/revocación con JWT vigente, lote mixto rechazado íntegramente, concurrencia, períodos/empresas y dos reinicios Java; 2/2 unitarias de frontera; 43/43 frontend y build. Capturas a 1440/1024/390 en `.local/ui-ux/UX-02.3/`. Los E2E usan bases efímeras; QA persistente se verifica con lectura/cancelación y conserva datos.
+
+CU-04/05/06/07 (RF-03/04): presentación de acciones de gestión por capacidad explícita; E2E preservan funcionalidad del gestor y rechazos 403 directos del lector. Sin ampliar actores ni políticas. Ver [matriz de roles, contrato API y BD V22–V23](../ui-ux/UX-02.3_RBAC_QA_FUNCIONAL.md) y [runbook local](RUNBOOK_QA_LOCAL.md).
+
+**No cambia el conteo global ni cierra CU-02/03 o D1/PENDING-12.** Catálogo, delegación y activación institucional, provisión y recuperación siguen pendientes. CU-25 anónimo no se implementa ni se sustituye por APIs privadas. UX-03 y móvil físico fuera de alcance.
+
+## Consolidación de producto — evidencia focalizada del 2026-12-02
+
+Sin cambio del conteo global de los 31 CU ni aceptación institucional. Administración/primer acceso (CU-02/03), rutas/planificación (CU-09–12), contexto de ejecución (CU-13), GPS (CU-16–19), expedientes (CU-20–23) y consultas institucionales (CU-26–30) reutilizan sus contratos y permisos. Única ampliación API: geometría de la versión histórica en la lectura propia de jornadas; sin migración, seed ni permiso nuevo.
+
+Verificado en este corte: AprovisionamientoCuentasIT 11/11, RbacQaEjecucionNoPropietariaIT 6/6 y ContextoMisJornadasIT 4/4; última selección frontend 40/40 en 11 archivos, TypeScript/build aprobados. Flutter auth/GPS/app: 42 casos cubiertos con reejecución focalizada del doble de cierre corregido; primer acceso final 2/2. Analyze: 24 informativos, 0 errores/advertencias, salida 1. HTTP de siete cuentas QA: permitidos/denegados e aislamiento de empresas; geometrías de catorce contextos propios. Persistencia: 55 tablas idénticas, Flyway V26, servicios vivos.
+
+No se reejecutan los E2E completos ni se generan capturas/auditoría visual automática; visual web, accesibilidad formal y dispositivo físico quedan para QA manual. Se conservan políticas pendientes y bloqueos CU-08/09/21/23/25/27/28/30/31 que correspondan; la aprobación PO no es aprobación GAMW. Ver estándar UI/UX y runbook existentes para alcance y acceso manual.

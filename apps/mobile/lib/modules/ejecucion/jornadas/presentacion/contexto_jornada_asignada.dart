@@ -10,8 +10,8 @@ class ContextoJornadaAsignada extends StatelessWidget {
       valor is Map<String, dynamic> ? valor : const {};
   static String _texto(Object? valor) =>
       valor == null || valor.toString().trim().isEmpty
-          ? 'No disponible'
-          : valor.toString();
+      ? 'No disponible'
+      : valor.toString();
 
   @override
   Widget build(BuildContext context) {
@@ -21,31 +21,30 @@ class ContextoJornadaAsignada extends StatelessWidget {
     final vehiculo = _mapa(datos['vehiculo']);
     return ExpansionTile(
       title: const Text('Contexto operativo de la jornada'),
-      subtitle: Text('Vehículo: ${_texto(vehiculo['placa'])} · '
-          'Ruta: ${_texto(ruta['codigo'])} · Versión: ${_texto(ruta['numeroVersion'])}'),
+      subtitle: Text(
+        'Vehículo: ${_texto(vehiculo['placa'])} · '
+        'Ruta: ${_texto(ruta['codigo'])} · Versión: ${_texto(ruta['numeroVersion'])}',
+      ),
       childrenPadding: const EdgeInsets.only(bottom: 12),
       children: [
         if (datos.isEmpty)
-          const Text('Contexto operativo no disponible en esta copia. '
-              'Actualice mis jornadas cuando tenga conexión.'),
-        Text('Jornada: ${_texto(jornada['jornadaId'])}'),
+          const Text(
+            'Contexto operativo no disponible en esta copia. '
+            'Actualice mis jornadas cuando tenga conexión.',
+          ),
         Text('Inicio programado: ${_texto(jornada['inicioProgramado'])}'),
         Text('Fin programado: ${_texto(jornada['finProgramado'])}'),
-        const Text('Los instantes del servidor se presentan en formato ISO 8601; Z indica UTC.'),
-        Text('Asignación: ${_texto(jornada['asignacionJornadaId'])}'),
         Text('Desde: ${_texto(jornada['vigenteDesde'])}'),
         Text('Hasta: ${_texto(jornada['vigenteHasta'])}'),
-        if (jornada['vigenteHasta'] != null) const Text('Asignación histórica cerrada'),
+        if (jornada['vigenteHasta'] != null)
+          const Text('Asignación histórica cerrada'),
         Text('Empresa del periodo: ${_texto(periodo['razonSocial'])}'),
-        Text('Periodo: ${_texto(periodo['id'])}'),
-        Text('Fechas del periodo: ${_texto(periodo['fechaInicio'])} — ${_texto(periodo['fechaFin'])}'),
+        Text(
+          'Fechas del periodo: ${_texto(periodo['fechaInicio'])} — ${_texto(periodo['fechaFin'])}',
+        ),
         Text('Ruta de referencia: ${_texto(ruta['nombre'])}'),
-        Text('Ruta ID: ${_texto(ruta['rutaId'])}'),
-        Text('Versión de ruta asignada: ${_texto(ruta['rutaVersionId'])}'),
-        Text('Vehículo ID: ${_texto(vehiculo['id'])}'),
+        Text('Versión de ruta asignada: ${_texto(ruta['numeroVersion'])}'),
         Text('Año del vehículo: ${_texto(vehiculo['anio'])}'),
-        Text('Vínculo de responsable: ${_texto(datos['vinculoPersonaEmpresaId'])}'),
-        Text('Vínculo de vehículo: ${_texto(datos['vinculoVehiculoEmpresaId'])}'),
       ],
     );
   }

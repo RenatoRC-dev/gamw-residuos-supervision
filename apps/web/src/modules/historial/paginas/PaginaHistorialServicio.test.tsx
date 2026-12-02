@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { PaginaHistorialServicio } from './PaginaHistorialServicio';
-import { apiHistorialServicio, type DetalleHistorico, type ResumenJornadaHistorica } from '../api/historialServicio';
+import { validarFiltros, apiHistorialServicio, type DetalleHistorico, type ResumenJornadaHistorica } from '../api/historialServicio';
 
 vi.mock('../../administracion/identidad/aplicacion/contextoAutenticacion', () => ({
   useSesionActual: () => ({ sesion: { tokenAcceso: 't', usuarioId: 'u' }, cerrar: () => undefined }),
@@ -18,10 +18,7 @@ const abrir = () => render(<MemoryRouter><PaginaHistorialServicio /></MemoryRout
 it('rechaza identificadores y rangos inválidos sin consultar', async () => {
   const buscar = vi.spyOn(apiHistorialServicio, 'buscar');
   abrir();
-  fireEvent.change(screen.getByLabelText('Ruta (ID)'), { target: { value: 'no-uuid' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('identificador de ruta no es válido');
-  fireEvent.change(screen.getByLabelText('Ruta (ID)'), { target: { value: '' } });
+  expect(validarFiltros({desde:'',hasta:'',rutaId:'no-uuid',periodoId:'',empresaId:'',jornadaId:''})).not.toBe('');
   fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-31' } });
   fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-01-01' } });
   fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
@@ -52,8 +49,8 @@ it('rotula nombre actual del maestro frente a identidad histórica y distingue s
   expect(await screen.findByText('Empresa sintética')).toBeInTheDocument();
   expect(screen.getByRole('columnheader', { name: /nombre actual del maestro/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Ver detalle' }));
-  await waitFor(() => expect(screen.getByText(/identidad histórica \(ID\)/)).toBeInTheDocument());
-  expect(screen.getByText('e1')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('region', {name:'Detalle histórico de jornada'})).toHaveAttribute('data-empresa-id','e1'));
+  expect(screen.queryByText('e1')).toBeNull();
   expect(screen.getByText('Acceso no permitido (se desconoce si existen)')).toBeInTheDocument();
   expect(screen.getByText(/^Sin registros/)).toBeInTheDocument();
   expect(screen.getByText(/no registra asignaciones/)).toBeInTheDocument();

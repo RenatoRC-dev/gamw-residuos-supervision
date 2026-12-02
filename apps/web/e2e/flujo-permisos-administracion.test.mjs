@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { elegirJornadaPaginada } from './paginacion.mjs';
+import { irA, esperarSinAutorizacion } from './navegacion.mjs';
+import { abrirFormulario, desplegar } from './interfaz.mjs';
 
 // Únicamente vía PermisosAdministracionNavegadorIT. CU-03 (A1): otorgamiento y revocación de permisos técnicos explícitos dentro de
 // facultades sintéticas, con JWT real. Duplicado (409 real) y 503 simulado sin falso éxito; la sesión ya abierta de la cuenta objetivo
@@ -34,17 +36,26 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
   // Acceso efectivo de la sesión abierta de la cuenta objetivo (mismo JWT en memoria): opciones de reclamos exige RECLAMO_CONSULTAR.
+  // UX-02: sin concesión la navegación no ofrece el módulo; se abre por URL interna (sin recargar) y la vista consulta al servidor
+  // antes de montarse, de modo que el mismo JWT refleja otorgamientos y revocaciones durante la sesión.
   const accesoReclamos = async () => {
-    await otra.getByRole('link', { name: 'Inicio', exact: true }).first().click();
+    await irA(otra, '/');
+    await otra.getByRole('heading', { name: 'Panel principal', level: 1 }).waitFor();
     const r = otra.waitForResponse(x => x.url().includes('/api/reclamos-institucionales/opciones'));
-    await otra.getByRole('link', { name: 'Gestionar reclamos institucionales y puntos críticos' }).click();
-    return (await r).status();
+    await irA(otra, '/reclamos');
+    const estado = (await r).status();
+    // Sin concesión desde el ingreso: página 403. Tras una revocación con la vista ya autorizada en esta sesión, la vista
+    // puede montarse y mostrar la denegación del propio servidor; en ambos casos no se exponen datos (se verifica el 403).
+    if (estado === 403) await otra.locator('[role=alert]').filter({ hasText: /\S/ }).first().waitFor();
+    else await otra.getByRole('heading', { name: 'Reclamos institucionales y puntos críticos' }).waitFor();
+    return estado;
   };
   const abrirCuenta = async id => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Administrar usuarios y permisos institucionales' }).click();
     await elegirJornadaPaginada(page, 'Cuenta', 'Siguiente', id);
-    await page.getByText(`cuenta ${id}`, { exact: false }).waitFor();
+    // UX-02: el identificador técnico ya no se muestra; el detalle cargado lo conserva como atributo de datos.
+    await page.locator(`[data-cuenta-id="${id}"] h2`).waitFor();
   };
   const estado = async texto => {
     try { await page.locator('[role=status]').filter({ hasText: texto }).first().waitFor({ timeout: 15000 }); }
@@ -52,6 +63,7 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
   };
   const formOtorgar = () => page.locator('form').filter({ has: page.getByRole('button', { name: 'Otorgar permiso', exact: true }) });
   const otorgar = async (facultad, motivo, historico = false) => {
+    await abrirFormulario(page, formOtorgar(), 'Nuevo otorgamiento');
     await formOtorgar().locator('select').selectOption(facultad);
     if (historico) await formOtorgar().getByRole('checkbox', { name: /Autorizar explícitamente jornadas/ }).check();
     await formOtorgar().getByLabel('Motivo y fundamento').fill(motivo);
@@ -59,10 +71,13 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     await formOtorgar().getByRole('button', { name: 'Otorgar permiso' }).click();
   };
   const concesion = texto => page.locator('article').filter({ hasText: texto });
+  // Concesión por periodo: el ámbito se muestra con empresa y fechas; el periodo se identifica por atributo de datos.
+  const concesionPeriodo = () => page.locator(`article[data-permiso="JORNADA_PROGRAMAR"][data-periodo="${d.periodoId}"]`);
   try {
     // ---- Cuenta objetivo con sesión abierta y sin concesiones: autenticación válida no autoriza ----
     await ingresar(otra, d.objetivo);
     assert.equal(await accesoReclamos(), 403, 'Sin concesión, el JWT válido no abre reclamos.');
+    await esperarSinAutorizacion(otra);
 
     // ================= Administrador con facultades sintéticas =================
     await ingresar(page, d.admin);
@@ -74,6 +89,7 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     await otorgar(d.facultadReclamo, 'Otorgamiento sintético de consulta');
     await estado('Actuación confirmada y registrada sin eliminar historia.');
     await concesion('RECLAMO_CONSULTAR · Municipal GAMW').filter({ hasText: 'Vigente' }).waitFor();
+    await desplegar(page, 'Historial administrativo');
     await page.getByText(/· PERMISO_OTORGAR · actor .* · Otorgamiento sintético de consulta/).waitFor();
     assert.equal(await accesoReclamos(), 200, 'El mismo JWT obtiene la concesión persistida.');
     // 2) Duplicado vigente: 409 real, sin segunda concesión; el formulario sigue disponible.
@@ -84,7 +100,8 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     // 3) Concesión por periodo con histórico explícito (la facultad lo permite).
     await otorgar(d.facultadPeriodo, 'Programación sintética del periodo', true);
     await estado('Actuación confirmada y registrada sin eliminar historia.');
-    await concesion(`JORNADA_PROGRAMAR · Periodo ${d.periodoId} · histórico autorizado`).filter({ hasText: 'Vigente' }).waitFor();
+    await concesionPeriodo().filter({ hasText: 'histórico autorizado' }).filter({ hasText: 'Vigente' }).waitFor();
+    assert.ok(!(await page.locator('main').innerText()).includes(d.periodoId), 'El periodo se identifica sin UUID visible.');
     // 4) Revocación con 503 simulado: sin falso éxito; la concesión sigue vigente y efectiva.
     let fallar = true;
     await page.route(`**/api/administracion/identidad/usuarios/${d.objetivoId}/permisos/*/revocacion`, r => {
@@ -92,6 +109,8 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
       return r.continue();
     });
     const formRevocar = () => concesion('RECLAMO_CONSULTAR · Municipal GAMW').locator('form');
+    // UX-02.1: la revocación se abre bajo pedido dentro de la concesión vigente.
+    await concesion('RECLAMO_CONSULTAR · Municipal GAMW').getByRole('button', { name: 'Iniciar revocación' }).click();
     await formRevocar().getByLabel('Motivo de revocación').fill('Retiro sintético');
     await formRevocar().getByRole('button', { name: 'Revocar esta concesión' }).click();
     await estado('Operación no confirmada.');
@@ -101,8 +120,11 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     // 5) Revocación real: conserva la fila con fecha de revocación; la sesión abierta pierde el acceso de inmediato.
     await formRevocar().getByRole('button', { name: 'Revocar esta concesión' }).click();
     await estado('Actuación confirmada y registrada sin eliminar historia.');
+    // UX-02.1: vigentes primero; la concesión revocada se conserva (inmutable) en «Permisos revocados».
+    await desplegar(page, 'Permisos revocados');
     await concesion('RECLAMO_CONSULTAR · Municipal GAMW').filter({ hasText: 'Revocado' }).waitFor();
     assert.equal(await concesion('RECLAMO_CONSULTAR').getByRole('button', { name: 'Revocar esta concesión' }).count(), 0);
+    assert.equal(await concesion('RECLAMO_CONSULTAR').getByRole('button', { name: 'Iniciar revocación' }).count(), 0, 'Revocada: sin acción.');
     await page.getByText(/· PERMISO_REVOCAR · actor .* · Retiro sintético/).waitFor();
     assert.equal(await accesoReclamos(), 403, 'El JWT vigente pierde la concesión revocada.');
     // 6) Cuenta administrativa protegida: sin otorgamiento ni revocación.
@@ -110,6 +132,8 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     await page.getByText('Cuenta administrativa protegida', { exact: false }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Otorgar permiso' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Revocar esta concesión' }).count(), 0);
+    for (const b of ['Nuevo otorgamiento', 'Iniciar revocación'])
+      assert.equal(await page.getByRole('button', { name: b }).count(), 0, `Cuenta protegida: sin «${b}».`);
     assert.ok(!/\$2[aby]\$/.test(await page.locator('main').innerText()), 'Sin hashes en pantalla.');
     await salir();
 
@@ -117,17 +141,20 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     await ingresar(page, d.sinFacultad);
     await abrirCuenta(d.objetivoId);
     await page.getByText('Sin límites de delegación provisionados localmente', { exact: false }).waitFor();
-    await concesion(`JORNADA_PROGRAMAR · Periodo ${d.periodoId}`).filter({ hasText: 'Vigente' }).waitFor();
+    await concesionPeriodo().filter({ hasText: 'Vigente' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Otorgar permiso' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Revocar esta concesión' }).count(), 0);
+    for (const b of ['Nuevo otorgamiento', 'Iniciar revocación'])
+      assert.equal(await page.getByRole('button', { name: b }).count(), 0, `Sin facultades: sin «${b}».`);
     await salir();
 
     // ================= Lector (solo USUARIOS_CONSULTAR): no ve concesiones ni formularios =================
     await ingresar(page, d.lector);
     await abrirCuenta(d.objetivoId);
     assert.equal(await page.getByRole('heading', { name: 'Concesiones explícitas e historial' }).count(), 0);
-    for (const b of ['Otorgar permiso', 'Revocar esta concesión'])
+    for (const b of ['Otorgar permiso', 'Revocar esta concesión', 'Nuevo otorgamiento', 'Iniciar revocación'])
       assert.equal(await page.getByRole('button', { name: b }).count(), 0, `El lector no ve «${b}».`);
+    await desplegar(page, 'Historial administrativo');
     await page.getByText(/· PERMISO_REVOCAR · /).waitFor();
 
     assert.deepEqual(errores, [], 'Sin errores de página.');

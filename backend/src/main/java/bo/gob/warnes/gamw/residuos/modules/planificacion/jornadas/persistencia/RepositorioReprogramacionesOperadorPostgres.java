@@ -11,7 +11,7 @@ public class RepositorioReprogramacionesOperadorPostgres implements RepositorioR
     public RepositorioReprogramacionesOperadorPostgres(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     public List<UUID> listar(UUID usuario,int limite,int desde) {
         return jdbc.queryForList("""
-            SELECT j.id FROM jornada j WHERE EXISTS(SELECT 1 FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            SELECT j.id FROM jornada j WHERE EXISTS(SELECT 1 FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
              WHERE u.id=? AND u.activo AND c.periodo_servicio_id=j.periodo_servicio_id AND c.permiso IN ('JORNADA_REPROGRAMAR','PLANIFICACION_CONSULTAR','JORNADA_PROGRAMAR','JORNADA_ASIGNAR')
               AND c.revocado_en IS NULL AND (c.incluye_historico OR (j.inicio_programado>=c.otorgado_en AND j.creado_en>=c.otorgado_en)))
             ORDER BY j.inicio_programado DESC,j.id LIMIT ? OFFSET ?
@@ -35,7 +35,7 @@ public class RepositorioReprogramacionesOperadorPostgres implements RepositorioR
     public List<Periodo> periodos(UUID actor) { return jdbc.query("""
         SELECT p.id,p.empresa_operadora_id,e.razon_social,p.fecha_inicio,p.fecha_fin,bool_or(c.permiso='JORNADA_PROGRAMAR') AS programa
         FROM periodo_servicio p JOIN empresa_operadora e ON e.id=p.empresa_operadora_id
-        JOIN concesion_periodo_operador c ON c.periodo_servicio_id=p.id JOIN usuario u ON u.id=c.usuario_id
+        JOIN concesion_periodo_efectiva c ON c.periodo_servicio_id=p.id JOIN usuario u ON u.id=c.usuario_id
         WHERE u.id=? AND u.activo AND c.revocado_en IS NULL AND c.permiso IN ('JORNADA_REPROGRAMAR','PLANIFICACION_CONSULTAR','JORNADA_PROGRAMAR','JORNADA_ASIGNAR')
         GROUP BY p.id,e.razon_social ORDER BY p.fecha_inicio,p.id
         """,(r,n)->new Periodo(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3),r.getObject(4,java.time.LocalDate.class),r.getObject(5,java.time.LocalDate.class),r.getBoolean(6)),actor); }

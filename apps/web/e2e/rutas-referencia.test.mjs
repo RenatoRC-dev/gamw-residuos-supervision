@@ -1,3 +1,4 @@
+import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -72,7 +73,7 @@ test('CU-09: dibujar, persistir, recuperar y versionar una ruta sintética', { t
     // A full page reload discards client memory, then explicitly retrieves persisted history.
     await page.reload();
     await page.getByText('Mapa disponible', { exact: true }).waitFor();
-    await page.getByLabel('Ruta guardada', { exact: true }).selectOption(id);
+    await seleccionarReferencia(page, 'Ruta guardada', id);
     await page.getByRole('button', { name: 'Recargar versión', exact: true }).click();
     assert.deepEqual((await obtenerVersion(1)).geometria, sent);
     await page.waitForFunction(() => {

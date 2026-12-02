@@ -27,6 +27,7 @@ public class AdministrarIdentidad {
     private final ObjectMapper json;
     private final boolean provision;
     private final String referenciaProvision;
+    @Value("${gamw.rbac.qa-habilitado:false}") private boolean rbacQa;
     public AdministrarIdentidad(RepositorioAdministracionUsuarios repo,JdbcTemplate jdbc,PasswordEncoder encoder,ObjectMapper json,
             @Value("${gamw.administracion.provision-manual-habilitada:false}") boolean provision,
             @Value("${gamw.administracion.referencia-provision:}") String referenciaProvision) {
@@ -56,7 +57,7 @@ public class AdministrarIdentidad {
         if(actor==null) throw new InsufficientAuthenticationException("Identidad institucional requerida.");
         for(String p:permiso.equals(CONSULTAR)?List.of(CONSULTAR):List.of(CONSULTAR,permiso)) {
             var filas=jdbc.queryForList("""
-                SELECT c.id FROM concesion_permiso c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
+                SELECT c.id FROM concesion_municipal_efectiva c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
                  AND c.permiso=? AND c.alcance='MUNICIPAL_GAMW' AND c.revocado_en IS NULL
                 """+(bloquear?" FOR SHARE OF c,u":""),UUID.class,actor.usuarioId(),p);
             if(filas.isEmpty()) throw new AccessDeniedException("Facultad administrativa municipal específica requerida.");
@@ -91,6 +92,11 @@ public class AdministrarIdentidad {
             || e.contrasena().getBytes(StandardCharsets.UTF_8).length>72) throw error(HttpStatus.BAD_REQUEST,"Persona y contraseña de 12 caracteres mínimos, máximo 72 bytes UTF-8 BCrypt, requeridas.");
         String motivo=motivo(e.motivo()),nombre=nombre(e.nombreUsuario());
         if(!repo.personaValida(e.personaNaturalId())) throw error(HttpStatus.BAD_REQUEST,"PersonaNatural existente y activa requerida; no se crea ni duplica identidad.");
+        // Serializa la provisión para esta identidad sin invalidar cuentas históricas 1:N.
+        jdbc.queryForList("SELECT id FROM persona_natural WHERE id=? FOR UPDATE",e.personaNaturalId());
+        if(!repo.personaValida(e.personaNaturalId())) throw error(HttpStatus.BAD_REQUEST,"Persona activa requerida.");
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM usuario WHERE persona_natural_id=?)",Boolean.class,e.personaNaturalId())))
+            throw error(HttpStatus.CONFLICT,"La persona ya tiene cuenta. Revise sus accesos existentes; no se duplica para reemplazar credenciales.");
         UUID id=UUID.randomUUID();repo.crear(id,e.personaNaturalId(),nombre,encoder.encode(e.contrasena()));
         var nueva=cuenta(id,false);repo.auditar(actor.usuarioId(),id,"CUENTA_CREAR",motivo,"{}",json.writeValueAsString(Map.of("cuenta",nueva,"referenciaProvision",referenciaProvision)));return nueva;
     }
@@ -114,6 +120,7 @@ public class AdministrarIdentidad {
         if(!permitido) throw new AccessDeniedException("Falta facultad local explícita para delegar este permiso, periodo o alcance histórico.");
     }
     @Transactional public Concesion otorgar(UsuarioAutenticado actor,UUID id,Otorgar e) {
+        if(rbacQa) throw error(HttpStatus.CONFLICT,"RBAC QA activo: use el lote transaccional con revisión y solicitud idempotente.");
         exigir(actor,PERMISOS,true);if(e==null) throw error(HttpStatus.BAD_REQUEST,"Contrato requerido.");String motivo=motivo(e.motivo());
         var destino=objetivo(actor,id);if(!destino.activo()) throw error(HttpStatus.CONFLICT,"No se otorgan permisos a una cuenta inactiva.");
         delegacion(actor,e.permiso(),e.periodoServicioId(),e.incluyeHistorico());
@@ -121,6 +128,7 @@ public class AdministrarIdentidad {
         var c=repo.concesion(id,nueva,e.periodoServicioId()!=null).orElseThrow();repo.auditar(actor.usuarioId(),id,"PERMISO_OTORGAR",motivo,"{}",json.writeValueAsString(c));return c;
     }
     @Transactional public Concesion revocar(UsuarioAutenticado actor,UUID usuario,UUID id,Revocar e) {
+        if(rbacQa) throw error(HttpStatus.CONFLICT,"RBAC QA activo: use el lote transaccional para mantener origen, exclusiones y revisión.");
         exigir(actor,PERMISOS,true);if(e==null) throw error(HttpStatus.BAD_REQUEST,"Contrato requerido.");String motivo=motivo(e.motivo());objetivo(actor,usuario);
         var c=repo.concesion(usuario,id,e.porPeriodo()).orElseThrow(()->error(HttpStatus.NOT_FOUND,"Concesión no encontrada para esta cuenta y ámbito."));
         delegacion(actor,c.permiso(),c.periodoServicioId(),c.incluyeHistorico());

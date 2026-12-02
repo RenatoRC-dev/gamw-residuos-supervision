@@ -79,7 +79,7 @@ public class RepositorioActuacionesPostgres implements RepositorioActuaciones {
             SELECT a.id,a.jornada_id,j.periodo_servicio_id,ps.empresa_operadora_id,e.razon_social,j.inicio_programado,j.ruta_version_id,a.descripcion,a.creada_en
             FROM accion_correctiva a JOIN jornada j ON j.id=a.jornada_id
             JOIN periodo_servicio ps ON ps.id=j.periodo_servicio_id JOIN empresa_operadora e ON e.id=ps.empresa_operadora_id
-            WHERE EXISTS(SELECT 1 FROM concesion_periodo_operador c JOIN usuario u ON u.id=c.usuario_id
+            WHERE EXISTS(SELECT 1 FROM concesion_periodo_efectiva c JOIN usuario u ON u.id=c.usuario_id
               WHERE u.id=? AND u.activo AND c.periodo_servicio_id=j.periodo_servicio_id AND c.permiso='CORRECTIVA_CONSULTAR'
                 AND c.revocado_en IS NULL AND (c.incluye_historico OR (j.inicio_programado>=c.otorgado_en AND a.creada_en>=c.otorgado_en)))
             ORDER BY a.creada_en DESC,a.id LIMIT ? OFFSET ?

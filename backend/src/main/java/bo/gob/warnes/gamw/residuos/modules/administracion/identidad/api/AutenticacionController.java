@@ -5,6 +5,8 @@ import bo.gob.warnes.gamw.residuos.modules.administracion.identidad.aplicacion.L
 import bo.gob.warnes.gamw.residuos.modules.administracion.identidad.aplicacion.ServicioAutenticacion;
 import jakarta.servlet.http.HttpServletRequest;
 import bo.gob.warnes.gamw.residuos.shared.security.UsuarioAutenticado;
+import bo.gob.warnes.gamw.residuos.shared.security.AutenticacionUsuario;
+import org.springframework.security.core.Authentication;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -40,13 +42,41 @@ public class AutenticacionController {
             throw error;
         }
         limitador.registrarExito(origen, solicitud.nombreUsuario());
+        return respuesta(sesion);
+    }
+
+    private static RespuestaInicioSesion respuesta(ServicioAutenticacion.Sesion sesion) {
         return new RespuestaInicioSesion(sesion.tokenAcceso(), sesion.expiraEn(), sesion.usuarioId(),
-                sesion.personaNaturalId(), sesion.nombreUsuario());
+                sesion.personaNaturalId(), sesion.nombreUsuario(), sesion.cambioContrasenaRequerido());
     }
 
     @GetMapping("/actual")
-    public RespuestaIdentidad actual(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return new RespuestaIdentidad(usuario.usuarioId(), usuario.personaNaturalId(), usuario.nombreUsuario());
+    public RespuestaIdentidad actual(@AuthenticationPrincipal UsuarioAutenticado usuario, Authentication autenticacion) {
+        boolean cambio = autenticacion instanceof AutenticacionUsuario a && a.cambioContrasenaRequerido();
+        return new RespuestaIdentidad(usuario.usuarioId(), usuario.personaNaturalId(), usuario.nombreUsuario(), cambio);
+    }
+
+    /** V26: cambio de contraseña del titular (obligatorio en el primer acceso). Devuelve una sesión nueva; los tokens previos quedan revocados. */
+    @PostMapping("/contrasena")
+    public org.springframework.http.ResponseEntity<RespuestaInicioSesion> cambiarContrasena(@AuthenticationPrincipal UsuarioAutenticado usuario,
+            @RequestBody SolicitudCambioContrasena solicitud) {
+        var sesion = autenticacion.cambiarContrasena(usuario.usuarioId(), solicitud.contrasenaActual(), solicitud.contrasenaNueva(), solicitud.confirmacion());
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(respuesta(sesion));
+    }
+
+    /** V26: cierre de sesión. Una sesión de primer acceso revoca además sus tokens temporales. */
+    @PostMapping("/cierre")
+    public org.springframework.http.ResponseEntity<Void> cerrar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        autenticacion.cerrar(usuario.usuarioId());
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
+    public record SolicitudCambioContrasena(String contrasenaActual, String contrasenaNueva, String confirmacion) {
+        @JsonAnySetter
+        public void rechazarCampo(String campo, Object valor) {
+            throw new IllegalArgumentException("El cambio de contraseña solo admite la actual, la nueva y su confirmación.");
+        }
+        @Override public String toString() { return "SolicitudCambioContrasena[contraseñas ocultas]"; }
     }
 
     /** Solo credenciales: ninguna identidad de negocio enviada por el cliente es aceptada. */
@@ -61,9 +91,12 @@ public class AutenticacionController {
     }
 
     public record RespuestaInicioSesion(String tokenAcceso, Instant expiraEn, UUID usuarioId,
-            UUID personaNaturalId, String nombreUsuario) {
+            UUID personaNaturalId, String nombreUsuario, boolean cambioContrasenaRequerido) {
+        public RespuestaInicioSesion(String tokenAcceso, Instant expiraEn, UUID usuarioId, UUID personaNaturalId, String nombreUsuario) {
+            this(tokenAcceso, expiraEn, usuarioId, personaNaturalId, nombreUsuario, false);
+        }
         @Override public String toString() { return "RespuestaInicioSesion[token oculto]"; }
     }
 
-    public record RespuestaIdentidad(UUID usuarioId, UUID personaNaturalId, String nombreUsuario) { }
+    public record RespuestaIdentidad(UUID usuarioId, UUID personaNaturalId, String nombreUsuario, boolean cambioContrasenaRequerido) { }
 }

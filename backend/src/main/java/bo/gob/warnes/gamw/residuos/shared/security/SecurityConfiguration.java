@@ -31,6 +31,20 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/technical/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/autenticacion/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/autenticacion/actual").authenticated()
+                        // V26: cambio de contraseña (primer acceso u ordinario) y cierre con revocación de tokens.
+                        .requestMatchers(HttpMethod.POST, "/api/autenticacion/contrasena", "/api/autenticacion/cierre").authenticated()
+                        // V26: aprovisionamiento de cuentas; facultad, empresa, período y perfil se verifican en el servicio.
+                        .requestMatchers(HttpMethod.POST, "/api/administracion/identidad/cuentas", "/api/administracion/identidad/usuarios/*/credencial-temporal",
+                            "/api/empresa/periodos/*/cuentas", "/api/empresa/periodos/*/cuentas/*/credencial-temporal").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/autenticacion/capacidades", "/api/administracion/rbac-qa/roles", "/api/administracion/rbac-qa/cuentas/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/administracion/rbac-qa/roles", "/api/administracion/rbac-qa/roles/*/previsualizacion", "/api/administracion/rbac-qa/cuentas/*/lotes").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/administracion/rbac-qa/roles/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/incorporacion/empresas/*", "/api/incorporacion/empresas/*/personas", "/api/empresa/mi-contexto", "/api/empresa/periodos/*/equipo").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/incorporacion/empresas/*/personas", "/api/incorporacion/empresas/*/vinculos").authenticated()
+                        // Personal propio de la empresa: autorización por período y PERSONAL_EMPRESA_GESTIONAR en el servicio (V25).
+                        .requestMatchers(HttpMethod.GET, "/api/empresa/periodos/*/personas", "/api/incorporacion/personal", "/api/incorporacion/personas/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/empresa/periodos/*/personal").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/empresa/periodos/*/personal/*").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/mis-jornadas").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/personas", "/api/personas/*", "/api/vehiculos", "/api/vehiculos/*", "/api/empresas-operadoras", "/api/empresas-operadoras/*",
                             "/api/empresas-operadoras/*/periodos", "/api/empresas-operadoras/*/personal", "/api/empresas-operadoras/*/vehiculos",
@@ -106,6 +120,7 @@ public class SecurityConfiguration {
             http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
                     .decoder(decodificador)
                     .jwtAuthenticationConverter(convertidor)));
+            http.addFilterAfter(new FiltroPrimerAcceso(), org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class);
         }
         return http.build();
     }

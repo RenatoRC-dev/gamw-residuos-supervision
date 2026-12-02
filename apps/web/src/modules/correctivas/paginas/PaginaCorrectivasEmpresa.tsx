@@ -1,3 +1,5 @@
+import { SeleccionBuscable } from '../../../shared/ui/SeleccionBuscable';
+import { fechaHoraBolivia } from '../../../shared/ui/fecha';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
@@ -24,8 +26,7 @@ function Seleccion({ token, vencer }: { token: string; vencer: (m?: string) => v
   return <><p role="alert">{error}</p>{cargando && <p role="status">Consultando acciones autorizadas…</p>}
     {!cargando && !error && !acciones.length && <p>No hay acciones disponibles en los periodos expresamente concedidos.</p>}
     <button disabled={cargando} onClick={() => setRevision(n => n + 1)}>Actualizar acceso y acciones</button>
-    <label>Acción correctiva<select value={seleccion} onChange={e => setSeleccion(e.target.value)}><option value="">Seleccione</option>
-      {acciones.map(a => <option key={a.id} value={a.id}>{a.razonSocial} · {a.inicioProgramado} · {a.descripcion.slice(0, 100)} · periodo {a.periodoServicioId}</option>)}</select></label>
+    <SeleccionBuscable etiqueta="Solicitud correctiva" valor={seleccion} cambiar={setSeleccion} disabled={cargando} opciones={acciones.map(a=>({id:a.id,nombre:a.descripcion,detalle:`${a.razonSocial} - ${fechaHoraBolivia(a.inicioProgramado)}`}))}/>
     <button disabled={cargando || desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button>
     <button disabled={cargando || siguiente === null} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button>
     {seleccion && <Detalle key={`${token}:${seleccion}`} token={token} id={seleccion} vencer={vencer} />}</>;
@@ -75,7 +76,7 @@ function Detalle({ token, id, vencer }: { token: string; id: string; vencer: (m?
       <p>Empresa {datos.contexto.empresa.razonSocial} ({datos.contexto.empresa.id}) · periodo {datos.contexto.periodo.id}: {datos.contexto.periodo.fechaInicio} — {datos.contexto.periodo.fechaFin}</p>
       <p>Jornada {datos.contexto.jornada.id} · {datos.contexto.jornada.inicioProgramado} — {datos.contexto.jornada.finProgramado ?? 'Sin fin programado'}</p>
       <p>Ruta {datos.contexto.ruta.codigo} · {datos.contexto.ruta.nombre} · versión histórica {datos.contexto.rutaVersion.numeroVersion} ({datos.contexto.rutaVersion.id})</p>
-      <h3>Antecedente compartido</h3><p>{datos.antecedente.tipo} {datos.antecedente.id} · {datos.antecedente.fecha}</p><p>{datos.antecedente.descripcion}</p>
+      <h3>Antecedente compartido</h3><p>{datos.antecedente.tipo.toLowerCase().replaceAll('_',' ')} · {datos.antecedente.fecha}</p><p>{datos.antecedente.descripcion}</p>
       <h3>Soporte histórico disponible</h3>{!datos.evidenciasDisponibles.length && <p>Sin archivos compartidos por el antecedente.</p>}
       {datos.evidenciasDisponibles.map(e => <article key={e.id}><p>{e.nombreOriginal} · {e.descripcion} · procedencia: {e.origen}</p>
         <p>Captura declarada {e.capturadaEn ?? 'No disponible'} · incorporación {e.incorporadaEn} · SHA-256 {e.sha256}</p>

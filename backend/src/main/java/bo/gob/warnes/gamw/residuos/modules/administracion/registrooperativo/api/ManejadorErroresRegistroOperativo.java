@@ -9,7 +9,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import jakarta.servlet.http.HttpServletRequest;
 
-@RestControllerAdvice(assignableTypes = {PersonasController.class, EmpresasOperadorasController.class, VehiculosController.class, VinculosVehiculoEmpresaController.class})
+@RestControllerAdvice(assignableTypes = {IncorporacionPersonalController.class, PersonasController.class, EmpresasOperadorasController.class, VehiculosController.class, VinculosVehiculoEmpresaController.class})
 @Order(-1)
 public class ManejadorErroresRegistroOperativo {
     @ExceptionHandler(HttpMessageNotReadableException.class)

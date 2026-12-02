@@ -49,3 +49,12 @@ BEGIN
         public.catalogo_resultado_fiscalizacion, public.catalogo_verificacion_correctiva, public.catalogo_valoracion_reclamo TO %I', rol);
 END;
 $$;
+
+-- UX-02.3: privilegios aditivos de metadatos QA y vistas de autorización, sin DDL ni borrado.
+DO $$ DECLARE rol text := '${rol_ejecucion}'; BEGIN
+ IF to_regclass('public.rol_qa') IS NOT NULL THEN
+  EXECUTE format('GRANT UPDATE ON public.rol_qa,public.revision_acceso_qa,public.asignacion_rol_qa,public.exclusion_permiso_qa TO %I',rol);
+  EXECUTE format('GRANT SELECT ON public.base_rol_permiso_qa,public.concesion_municipal_efectiva,public.concesion_periodo_efectiva TO %I',rol);
+  EXECUTE format('GRANT UPDATE(id) ON public.concesion_municipal_efectiva,public.concesion_periodo_efectiva TO %I',rol);
+ END IF;
+END $$;

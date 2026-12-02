@@ -1,9 +1,11 @@
+import { SeleccionBuscable } from '../../../shared/ui/SeleccionBuscable';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { FeatureCollection, Point } from 'geojson';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { solicitarReclamos, descargarAnexo, ErrorReclamo, type OpcionesReclamos, type Reclamo, type Punto, type Pagina, type DetalleReclamo, type DetallePunto, type Anexo } from '../api/reclamos';
 import { MapaReclamos } from '../componentes/MapaReclamos';
+import { CampoAntecedente } from '../componentes/CampoAntecedente';
 
 const R = '/reclamos-institucionales', P = '/puntos-criticos';
 const fecha = (f: FormData, campo: string) => new Date(`${String(f.get(campo))}-04:00`).toISOString();
@@ -25,7 +27,7 @@ function Contenido({ token, vencer }: { token: string; vencer: (s?: string) => v
   useEffect(() => { const a = new AbortController(); solicitarReclamos<OpcionesReclamos>(token, `${R}/opciones`, a.signal).then(o => {
     if (!a.signal.aborted) { setOpciones(o); if (!o.puedeConsultarReclamos) setTab('puntos'); }
   }).catch(e => { if (!a.signal.aborted) { setError((e as Error).message); if (e instanceof ErrorReclamo && e.estado === 401) vencer('Sesión vencida.'); } });return () => a.abort(); }, [token, vencer]);
-  return <><p role="alert">{error}</p>{!opciones ? <p>Sin acceso disponible o cargando permisos.</p> : <><p>{opciones.pendientes}</p>
+  return <><p role="alert">{error}</p>{!opciones ? <p>Sin acceso disponible o cargando permisos.</p> : <><p role="note">El canal ciudadano anónimo no está habilitado; esta recepción es institucional.</p>
     <nav>{opciones.puedeConsultarReclamos && <button onClick={() => setTab('reclamos')}>Reclamos recibidos</button>}{opciones.puedeConsultarPuntos && <button onClick={() => setTab('puntos')}>Puntos y observaciones</button>}</nav>
     {tab === 'reclamos' && opciones.puedeConsultarReclamos && <Reclamos token={token} opciones={opciones} vencer={vencer} />}
     {tab === 'puntos' && opciones.puedeConsultarPuntos && <Puntos token={token} opciones={opciones} vencer={vencer} />}</>}
@@ -60,6 +62,7 @@ function Formulario({ titulo, construir, enviar, ocupado, children }: { titulo: 
   const [pendiente, setPendiente] = useState<unknown>(null), [error, setError] = useState('');
   async function registrar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const form = e.currentTarget; setError('');
+    if ([...form.querySelectorAll<HTMLInputElement>('input[data-referencia-obligatoria="true"]')].some(c=>!c.value)) { setError('Seleccione un antecedente existente antes de registrar la relación.'); return; }
     try { const datos = pendiente ?? construir(new FormData(form)); setPendiente(datos); if (await enviar(datos)) { setPendiente(null); form.reset(); } }
     catch (e) { setPendiente(null); setError(e instanceof ErrorReclamo && e.estado === 409 ? 'Rechazada por conflicto con el historial; no se registró. Corrija los datos o actualice el historial.' : 'Revise los campos. La solicitud inválida no se confirma.'); }
   }
@@ -82,8 +85,7 @@ function Reclamos({ token, opciones, vencer }: { token: string; opciones: Opcion
   return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso denegado. Reautentíquese o consulte sus concesiones.</p> : <>
     <h2>Recepción institucional</h2><MapaReclamos datos={mapa} tipo="reclamo" /><button onClick={() => setRevision(n => n + 1)}>Actualizar entradas</button>
     {!pagina.registros.length && <p>Sin reclamos en esta página; no se presume ausencia de problemas.</p>}
-    <label>Reclamo<select value={id} onChange={e => setId(e.target.value)}><option value="">Seleccione</option>{id && !pagina.registros.some(r => r.id === id) && <option value={id}>{id}</option>}
-      {pagina.registros.map(r => <option key={r.id} value={r.id}>{r.recibidoEn} · {r.canalDeclarado} · {r.validadoMunicipalmente ? 'Validación municipal registrada' : 'Sin validación municipal'} · {r.descripcion.slice(0, 90)}</option>)}</select></label>
+    <SeleccionBuscable etiqueta="Reclamo" valor={id} cambiar={setId} opciones={pagina.registros.map(r=>({id:r.id,nombre:r.descripcion.slice(0,90),detalle:`${r.recibidoEn} - ${r.canalDeclarado}`}))} />
     <button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button>
     {opciones.puedeRegistrarReclamos && <Formulario titulo="Registrar reclamo recibido" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), canalDeclarado: f.get('canal'), recibidoEn: fecha(f, 'fecha'),
       descripcion: f.get('descripcion'), lugarDescripcion: f.get('lugar'), referenciasOrigen: f.get('origen'), longitud: numero(f, 'longitud'), latitud: numero(f, 'latitud'), jornadaId: opcional(f, 'jornada') })}
@@ -92,7 +94,7 @@ function Reclamos({ token, opciones, vencer }: { token: string; opciones: Opcion
       <label>Recepción original (Bolivia UTC−04:00)<input required name="fecha" type="datetime-local" step="1" /></label>
       <label>Descripción recibida<textarea required name="descripcion" maxLength={20000} /></label><label>Lugar descrito (opcional)<input name="lugar" maxLength={2000} /></label>
       <label>Referencias de origen y sustento de la relación, si existe<textarea name="origen" maxLength={10000} /></label>
-      <label>Jornada comprobable (UUID opcional)<input name="jornada" /></label><CamposUbicacion />
+      <CampoAntecedente token={token} nombre="jornada" tipo="JORNADA"/><CamposUbicacion />
       <p>No transcriba datos personales innecesarios ni credenciales de mensajería. Las referencias se conservan como texto, sin acceder a servicios externos.</p>
     </Formulario>}
     {id && <RevisionReclamo key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} />}
@@ -114,7 +116,7 @@ function RevisionReclamo({ token, id, opciones, vencer, actualizar }: { token: s
         <label>Resultado habilitado<select name="resultado" defaultValue=""><option value="">Solo observación, sin decisión final</option>{!datos.revisiones.some(r => r.resultadoId) && opciones.resultados.map(r => <option key={r.id} value={r.id}>{r.nombre} · {r.referenciaAprobacion}</option>)}</select></label>
         {!opciones.resultados.length && <p>Catálogo aprobado pendiente: puede documentar revisión, no inventar resultados.</p>}<label>Observaciones<textarea name="observaciones" required maxLength={20000} /></label>
       </Formulario><Formulario titulo="Vincular antecedente comprobable" ocupado={op.ocupado} construir={f => ({ tipo: f.get('tipo'), referenciaId: f.get('referencia'), fundamento: f.get('fundamento') })} enviar={d => op.guardar(`${R}/${id}/relaciones`, d, recibir)}>
-        <label>Tipo<select name="tipo"><option>JORNADA</option><option>INCIDENCIA</option><option>ACCION_CORRECTIVA</option><option>INSPECCION</option></select></label><label>UUID existente<input required name="referencia" /></label><label>Fundamento de la relación<textarea required name="fundamento" maxLength={10000} /></label>
+        <CampoAntecedente token={token} nombre="referencia" tipo="JORNADA" elegirTipo obligatorio/><label>Fundamento de la relación<textarea required name="fundamento" maxLength={10000} /></label>
       </Formulario></>}
       <h3>Anexos conservados</h3>{datos.anexos.map(a => <article key={a.id}><p>{a.nombreOriginal} · {a.descripcion} · origen {a.origen}</p><p>Captura declarada {a.capturadoEn ?? 'No disponible'} · registro {a.registradoEn} · autor {a.usuarioId} · SHA-256 {a.sha256} · política {a.referenciaPolitica}</p><button onClick={() => op.descargar(id, a)}>Descargar anexo autorizado</button></article>)}
       {opciones.puedeRegistrarReclamos && (opciones.anexosHabilitados ? <Formulario titulo="Incorporar fotografía de respaldo" ocupado={op.ocupado} construir={f => {
@@ -133,13 +135,13 @@ function Puntos({ token, opciones, vencer }: { token: string; opciones: Opciones
   return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso no autorizado.</p> : <><h2>Referencias críticas y candidatos municipales</h2><MapaReclamos datos={mapa} />
     <button onClick={() => setRevision(n => n + 1)}>Actualizar ubicaciones</button>
     {!pagina.registros.length && <p>No hay ubicaciones registradas en esta página.</p>}
-    <label>Ubicación<select value={id} onChange={e => setId(e.target.value)}><option value="">Seleccione</option>{id && !pagina.registros.some(p => p.id === id) && <option value={id}>{id}</option>}{pagina.registros.map(p => <option key={p.id} value={p.id}>{p.denominacion} · {p.validadoMunicipalmente ? 'Validado municipalmente' : 'Candidato sin validación'}</option>)}</select></label>
+    <SeleccionBuscable etiqueta="Punto registrado" valor={id} cambiar={setId} opciones={pagina.registros.map(p=>({id:p.id,nombre:p.denominacion,detalle:p.validadoMunicipalmente?'Validado municipalmente':'Candidato sin validacion'}))} />
     <button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button>
     {opciones.puedeRegistrarPuntos && <Formulario titulo="Registrar ubicación para revisión municipal" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), denominacion: f.get('denominacion'), descripcion: f.get('descripcion'),
       longitud: numero(f, 'longitud'), latitud: numero(f, 'latitud'), sustentoMunicipal: f.get('sustento'), reclamoId: opcional(f, 'reclamo'), inspeccionId: opcional(f, 'inspeccion') })} enviar={d => op.guardar<DetallePunto>(P, d, p => { setId(p.punto.id); setRevision(n => n + 1); })}>
       <p>Consulte ubicaciones existentes y agregue observaciones al mismo punto cuando corresponda; no se deduce recurrencia por contar denuncias.</p>
       <label>Denominación<input required name="denominacion" maxLength={200} /></label><label>Descripción<textarea required name="descripcion" maxLength={20000} /></label><CamposUbicacion obligatoria />
-      <label>Observación/sustento municipal<textarea required name="sustento" maxLength={10000} /></label><label>Reclamo de origen (UUID opcional)<input name="reclamo" /></label><label>Inspección de soporte (UUID opcional, requiere permiso de consulta)<input name="inspeccion" /></label>
+      <label>Observación/sustento municipal<textarea required name="sustento" maxLength={10000} /></label><CampoAntecedente token={token} nombre="reclamo" tipo="RECLAMO"/><CampoAntecedente token={token} nombre="inspeccion" tipo="INSPECCION"/>
       <p>Este registro no confirma por sí solo un punto crítico oficial; requiere actuación explícita de validación.</p>
     </Formulario>}
     {id && <HistorialPunto key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} />}
@@ -155,11 +157,11 @@ function HistorialPunto({ token, id, opciones, vencer, actualizar }: { token: st
       {datos.validacion ? <p>Validación municipal explícita: {datos.validacion.fundamento} · actor {datos.validacion.usuarioId} · {datos.validacion.registradaEn} · política {datos.validacion.referenciaPolitica}. No implica cumplimiento ni sanción.</p> : <p>Candidato sin validación municipal; no es referencia confirmada ni zona roja.</p>}
       <h3>Historia de observaciones</h3>{datos.observaciones.map(o => <p key={o.id}>{o.descripcion} · observada {o.observadaEn} · recibida {o.registradaEn} · autor {o.usuarioId} · reclamo {o.reclamoId ?? 'No asociado'} · inspección {o.inspeccionId ?? 'No asociada'}</p>)}
       {opciones.puedeRegistrarPuntos && <Formulario titulo="Agregar observación sin borrar antecedentes" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), observadaEn: fecha(f, 'fecha'), descripcion: f.get('descripcion'), reclamoId: opcional(f, 'reclamo'), inspeccionId: opcional(f, 'inspeccion') })} enviar={d => op.guardar(`${P}/${id}/observaciones`, d, recibir)}>
-        <label>Fecha observada (Bolivia)<input required name="fecha" type="datetime-local" step="1" /></label><label>Observación<textarea required name="descripcion" maxLength={20000} /></label><label>Reclamo relacionado (UUID opcional)<input name="reclamo" /></label><label>Inspección relacionada (UUID opcional)<input name="inspeccion" /></label>
+        <label>Fecha observada (Bolivia)<input required name="fecha" type="datetime-local" step="1" /></label><label>Observación<textarea required name="descripcion" maxLength={20000} /></label><CampoAntecedente token={token} nombre="reclamo" tipo="RECLAMO"/><CampoAntecedente token={token} nombre="inspeccion" tipo="INSPECCION"/>
       </Formulario>}
       {!datos.validacion && opciones.puedeValidarPuntos && (opciones.politicaPuntosHabilitada ? <Formulario titulo="Validar identificación municipal" ocupado={op.ocupado} construir={f => ({ confirmaValidacionMunicipal: true, fundamento: f.get('fundamento') })} enviar={d => op.guardar(`${P}/${id}/validacion`, d, recibir)}>
         <p>Política habilitada: {opciones.referenciaPoliticaPuntos}.</p><label>Fundamento humano de la identificación<textarea required name="fundamento" maxLength={10000} /></label><label><input required type="checkbox" />Confirmo la validación municipal; no se infiere de reportes, conteos ni GPS.</label>
-      </Formulario> : <p>Validación bloqueada hasta habilitar política institucional PENDING-10. No se inventan criterios ni categorías.</p>)}
+      </Formulario> : <p>La validación requiere una política institucional aprobada; actualmente no está habilitada.</p>)}
     </>}
   </section>;
 }

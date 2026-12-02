@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio, esComprobacionDeAcceso } from './navegacion.mjs';
 
 // Únicamente vía CoincidenciasEspacialesNavegadorIT. CU-18 (A3): coincidencias espaciales de muestras GPS con puntos de control (radio explícito) y geocercas,
 // con JWT y permiso municipal GPS_COINCIDENCIAS_REVISAR. Una coincidencia observada NO confirma recolección, presencia del camión ni cumplimiento.
@@ -22,8 +23,10 @@ test('CU-18: A3 revisa coincidencias espaciales (observada, sin coincidencia, in
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -31,8 +34,9 @@ test('CU-18: A3 revisa coincidencias espaciales (observada, sin coincidencia, in
     await page.getByRole('heading', { name: 'Revisión técnica de evidencia GPS' }).waitFor();
   };
   const revisar = async jornada => {
-    await page.getByLabel('Jornada UUID').fill(jornada);
-    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && r.url().includes('/coincidencias'));
+    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
+    await page.getByLabel('Referencia de jornada').fill(jornada);
+    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && r.url().includes('/coincidencias') && !esComprobacionDeAcceso(r.url()));
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     return (await respuesta).status();
   };
@@ -46,13 +50,13 @@ test('CU-18: A3 revisa coincidencias espaciales (observada, sin coincidencia, in
 
     // ---- Jornada con puntos de radio explícito, geocerca, versiones históricas y ventanas de vigencia ----
     assert.equal(await revisar(d.j.principal), 200);
-    await page.getByRole('heading', { name: 'REVISION_TECNICA' }).waitFor();
+    await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
     await page.getByText('Muestras recibidas 5; analizadas 5.', { exact: false }).waitFor();
     await items().first().waitFor();
     assert.equal(await items().count(), d.esperadas.length, 'Solo controles de la RutaVersion de la jornada y con vigencia alcanzada.');
     for (const e of d.esperadas) {
-      const texto = `${e.nombre} v${e.version} · ${e.estado} · ${e.observadas} coincidencias entre ${e.muestras} muestras temporalmente aplicables.`;
-      assert.equal(await items().filter({ hasText: texto }).count(), 1, `Control ${e.nombre} v${e.version}: ${e.estado}`);
+      const texto = `${e.nombre} v${e.version} · ${e.observadas} coincidencias entre ${e.muestras} muestras temporalmente aplicables.`;
+      assert.equal(await items().filter({ hasText: texto }).evaluateAll((elementos,estado)=>elementos.filter(e=>e.dataset.estado===estado).length,e.estado), 1, `Control ${e.nombre} v${e.version}: ${e.estado}`);
     }
     // Ningún control de otra RutaVersion ni futuro.
     for (const n of d.excluidas) assert.equal(await page.getByText(n, { exact: false }).count(), 0, `${n} no aplica.`);
@@ -68,20 +72,20 @@ test('CU-18: A3 revisa coincidencias espaciales (observada, sin coincidencia, in
 
     // ---- Cero muestras con referencias: todo insuficiente ----
     assert.equal(await revisar(d.j.cero), 200);
-    await page.getByRole('heading', { name: 'EVIDENCIA_INSUFICIENTE_SIN_MUESTRAS_APLICABLES' }).waitFor(); // hay referencias, faltan muestras
+    await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE_SIN_MUESTRAS_APLICABLES"]').waitFor(); // hay referencias, faltan muestras
     await page.getByText('Muestras recibidas 0; analizadas 0.', { exact: false }).waitFor();
     await items().first().waitFor();
-    assert.equal(await items().filter({ hasText: '· EVIDENCIA_INSUFICIENTE ·' }).count(), d.esperadas.length);
+    assert.equal(await items().evaluateAll(es=>es.filter(e=>e.dataset.estado==='EVIDENCIA_INSUFICIENTE').length), d.esperadas.length);
 
     // ---- Cero referencias aplicables ----
     assert.equal(await revisar(d.j.sinReferencias), 200);
-    await page.getByRole('heading', { name: 'EVIDENCIA_INSUFICIENTE_SIN_REFERENCIAS_APLICABLES' }).waitFor();
+    await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE_SIN_REFERENCIAS_APLICABLES"]').waitFor();
     await page.getByText('Sin referencias aplicables disponibles; no equivale a no haber pasado.').waitFor();
     assert.equal(await items().count(), 0);
 
     // ---- Límite de cómputo: 101 controles → 100 mostrados y resultado parcial explícito ----
     assert.equal(await revisar(d.j.limite), 200);
-    await page.getByRole('heading', { name: 'REVISION_PARCIAL' }).waitFor();
+    await page.locator('[data-estado="REVISION_PARCIAL"]').waitFor();
     await page.locator('tbody tr').filter({ hasText: 'LIMITE_REFERENCIAS' }).getByText('Se muestran las primeras 100 versiones; no afirmar revisión total.').waitFor();
     assert.equal(await items().count(), 100);
 
@@ -96,11 +100,12 @@ test('CU-18: A3 revisa coincidencias espaciales (observada, sin coincidencia, in
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
       await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-      await ingresar(nombre);
-      await abrir();
-      await page.getByLabel('Revisión').selectOption('coincidencias');
-      assert.equal(await revisar(d.j.principal), 403, `${nombre} sin acceso.`);
-      await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+      const token = await ingresar(nombre);
+      // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin formulario ni datos.
+      assert.ok(await sinEnlaceEnInicio(page, 'Revisar evidencia GPS'), `${nombre}: sin acceso ofrecido.`);
+      await irA(page, '/revision-gps');
+      await esperarSinAutorizacion(page);
+      assert.equal(await estadoApi(page, base, token, `/api/revision-gps/jornadas/${d.j.principal}/coincidencias`), 403, `${nombre} sin acceso.`);
       assert.equal(await page.locator('section[aria-label="Resultado técnico de revisión"]').count(), 0);
     }
     assert.deepEqual(errores, [], 'Sin errores de página.');

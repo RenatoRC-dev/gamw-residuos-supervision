@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, esComprobacionDeAcceso, sinEnlaceEnInicio } from './navegacion.mjs';
 
 // Únicamente vía IntegridadGpsNavegadorIT. CU-17 (A3): revisión técnica de continuidad e integridad de evidencia GPS con JWT y permiso municipal
 // GPS_INTEGRIDAD_REVISAR. Umbrales PROVISIONALES (no se inventan políticas). Las señales son para revisión humana: no son sanciones, fraude ni incumplimiento.
@@ -16,7 +17,8 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
   const errores = [];
   page.on('pageerror', x => errores.push(x.name));
   const peticiones = [];
-  page.on('request', r => { if (r.url().includes('/api/revision-gps/')) peticiones.push(`${r.method()} ${r.url()}`); });
+  // Se excluyen las comprobaciones de acceso de la navegación (jornada inexistente); se cuentan solo las revisiones solicitadas.
+  page.on('request', r => { if (r.url().includes('/api/revision-gps/') && !esComprobacionDeAcceso(r.url())) peticiones.push(`${r.method()} ${r.url()}`); });
   const mutaciones = [];
   page.on('request', r => { if (r.method() !== 'GET' && !r.url().endsWith('/api/autenticacion/login')) mutaciones.push(`${r.method()} ${r.url()}`); });
   const ingresar = async nombre => {
@@ -24,8 +26,10 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -33,12 +37,13 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.getByRole('heading', { name: 'Revisión técnica de evidencia GPS' }).waitFor();
   };
   const revisar = async jornada => {
-    await page.getByLabel('Jornada UUID').fill(jornada);
-    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/'));
+    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
+    await page.getByLabel('Referencia de jornada').fill(jornada);
+    const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && !esComprobacionDeAcceso(r.url()));
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     return (await respuesta).status();
   };
-  const tipos = () => page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.children[0].textContent).sort());
+  const tipos = () => page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.tipo).sort());
   try {
     await page.goto(new URL('/acceso', base).href);
     await ingresar(d.revisor);
@@ -50,21 +55,22 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.getByLabel('Separación temporal (s)').fill('60');
     // Valores no positivos: la interfaz no emite petición.
     await page.getByLabel('Precisión reportada máxima (m)').fill('0');
-    await page.getByLabel('Jornada UUID').fill(d.j.principal);
+    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
+    await page.getByLabel('Referencia de jornada').fill(d.j.principal);
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     assert.equal(peticiones.length, 0, 'Umbral inválido: sin petición.');
     await page.getByLabel('Precisión reportada máxima (m)').fill('50');
 
     // ---- Jornada con huecos antes/entre/después, precisión, recepción diferida/anterior, mismo instante y salto ----
     assert.equal(await revisar(d.j.principal), 200);
-    await page.getByRole('heading', { name: 'REVISION_TECNICA' }).waitFor();
+    await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
     await page.getByText('Muestras recibidas 6; analizadas 6.', { exact: false }).waitFor();
     await page.getByText('Solo se evalúa la evidencia recibida; pueden faltar capturas offline.').waitFor();
     await page.getByText('Ubicación simulada, permisos GPS y eventos del dispositivo: NO DISPONIBLES; no se inventan.').waitFor();
     assert.ok((await page.getByText('Parámetros efectivamente usados:', { exact: false }).innerText()).includes('"huecoSegundos":60'));
     assert.deepEqual(await tipos(), d.esperados.principal, 'Señales esperadas con los umbrales explícitos.');
-    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.children[1].textContent))) assert.equal(e, 'POR_REVISAR', 'Todas quedan por revisar; ninguna es dictamen.');
-    const fila = t => page.locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${t}$`) }) });
+    for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.estado))) assert.equal(e, 'POR_REVISAR', 'Todas quedan por revisar; ninguna es dictamen.');
+    const fila = t => page.locator(`tbody tr[data-tipo="${t}"]`);
     assert.match(await fila('INICIO_SIN_MUESTRAS').first().innerText(), /200 s/);
     assert.match(await fila('PRECISION_LIMITADA').innerText(), /80 m/);
     const salto = Number((await fila('SALTO_POR_REVISAR').locator('td').nth(3).innerText()).split(' ')[0]);
@@ -79,16 +85,16 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
 
     // ---- Cero muestras (con INICIO) y una sola muestra: indeterminado, no dictamen ----
     assert.equal(await revisar(d.j.cero), 200);
-    await page.getByRole('heading', { name: 'EVIDENCIA_INSUFICIENTE' }).waitFor();
+    await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE"]').waitFor();
     await page.getByText('Muestras recibidas 0; analizadas 0.', { exact: false }).waitFor();
     assert.equal(await page.getByText(/\b(cumple|incumple)\b/i).count(), 0);
     assert.equal(await revisar(d.j.una), 200);
-    await page.getByRole('heading', { name: 'EVIDENCIA_INSUFICIENTE' }).waitFor();
+    await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE"]').waitFor();
     await page.getByText('Sin señales listadas bajo estos parámetros; no certifica continuidad, autenticidad ni ausencia de detenciones.').waitFor();
 
     // ---- Límites exactos (hueco = 60 s y precisión = 50 m no son señal) ----
     assert.equal(await revisar(d.j.limite), 200);
-    await page.getByRole('heading', { name: 'REVISION_TECNICA' }).waitFor();
+    await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
     await page.getByText('Sin señales listadas bajo estos parámetros', { exact: false }).waitFor();
 
     // ---- Jornada inexistente ----
@@ -102,10 +108,12 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
       await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-      await ingresar(nombre);
-      await abrir();
-      assert.equal(await revisar(d.j.principal), 403, `${nombre} sin acceso.`);
-      await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+      const token = await ingresar(nombre);
+      // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin formulario ni datos.
+      assert.ok(await sinEnlaceEnInicio(page, 'Revisar evidencia GPS'), `${nombre}: sin acceso ofrecido.`);
+      await irA(page, '/revision-gps');
+      await esperarSinAutorizacion(page);
+      assert.equal(await estadoApi(page, base, token, `/api/revision-gps/jornadas/${d.j.principal}/integridad`), 403, `${nombre} sin acceso.`);
       assert.equal(await page.locator('section[aria-label="Resultado técnico de revisión"]').count(), 0);
       assert.equal(await page.locator('tbody tr').count(), 0);
     }

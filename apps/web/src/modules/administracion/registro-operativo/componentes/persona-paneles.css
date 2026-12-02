@@ -1,0 +1,43 @@
+/* UX-02.7 — Paneles de persona y directorio de usuarios. Usa los tokens del sistema (styles.css / sistema.css). */
+.ct-acceso { display: inline-flex; align-items: center; gap: .4rem; padding: .18rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; line-height: 1.4; white-space: nowrap; background: var(--ct-superficie-suave); color: var(--ct-texto-suave); }
+.ct-acceso > span { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
+.ct-acceso-activo { background: var(--ct-exito-fondo); color: var(--ct-exito); }
+.ct-acceso-suspendido { background: #FEF3C7; color: var(--ct-advertencia); }
+.ct-acceso-pendiente { background: #E0F2FE; color: #075985; }
+.ct-reemision-contenedor { flex-basis: 100%; }
+.ct-acceso-sin { background: var(--ct-superficie-suave); color: var(--ct-texto-suave); }
+/* Ficha */
+.ct-ficha-seccion { padding: 1.1rem 0; border-bottom: 1px solid var(--ct-borde); }
+.ct-ficha-seccion:first-of-type { padding-top: .25rem; }
+.ct-ficha-seccion:last-child { border-bottom: 0; }
+.ct-ficha-seccion-cabecera { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .7rem; }
+.ct-ficha-seccion-cabecera h3 { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ct-texto-suave); }
+.ct-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .8rem 1.4rem; margin: 0; }
+.ct-datos dt { font-size: .78rem; color: var(--ct-texto-suave); }
+.ct-datos dd { margin: .15rem 0 0; font-weight: 600; color: var(--ct-texto); }
+.ct-lista-vinculos, .ct-lista-cuentas, .ct-historial { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.ct-lista-vinculos li, .ct-lista-cuentas li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: .75rem .9rem; border: 1px solid var(--ct-borde); border-radius: 10px; background: var(--ct-superficie); }
+.ct-lista-vinculos li > div:first-child { display: flex; flex-direction: column; gap: .1rem; }
+.ct-lista-vinculos li span { font-size: .9rem; }
+.ct-lista-vinculos li small, .ct-lista-cuentas small { color: var(--ct-texto-suave); font-size: .82rem; }
+.ct-lista-vinculos li.inactivo { background: var(--ct-superficie-suave); }
+.ct-lista-cuentas li > div { display: flex; align-items: center; gap: .75rem; }
+.ct-lista-cuentas li > div > div { display: flex; flex-direction: column; }
+.ct-cierre-vinculo { flex-basis: 100%; }
+.ct-historial li { display: flex; flex-direction: column; gap: .1rem; padding: .1rem 0 .1rem .9rem; border-left: 2px solid var(--ct-borde); font-size: .88rem; }
+.ct-historial li span { color: var(--ct-texto-suave); }
+.ct-aviso-acceso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem; border: 1px dashed var(--ct-borde-fuerte); border-radius: 10px; background: var(--ct-superficie-suave); }
+.ct-aviso-acceso p { margin: 0; flex: 1 1 240px; font-size: .9rem; }
+.ct-error-campo { display: block; color: var(--ct-peligro); font-size: .82rem; font-weight: 500; margin-top: .3rem; }
+/* Selector de empresa y funciones */
+.ct-selector-empresa { margin-bottom: .9rem; }
+.ct-opciones-empresa { display: grid; gap: .35rem; margin-top: .6rem; max-height: 260px; overflow-y: auto; }
+.ct-opciones-empresa label { display: flex; align-items: center; gap: .6rem; padding: .55rem .75rem; border: 1px solid var(--ct-borde); border-radius: 8px; cursor: pointer; font-size: .92rem; transition: border-color .12s, background .12s; }
+.ct-opciones-empresa label:hover { border-color: var(--ct-borde-fuerte); background: var(--ct-superficie-suave); }
+.ct-opciones-empresa label.seleccionada { border-color: var(--ct-secundario); background: #ECFDF5; font-weight: 600; }
+.grupo-casillas { border: 0; padding: 0; margin: .9rem 0; display: grid; gap: .5rem; }
+.grupo-casillas legend { font-weight: 600; font-size: .88rem; margin-bottom: .4rem; }
+.ct-chips-seleccion { display: flex; flex-wrap: wrap; gap: .45rem; }
+.ct-chip-opcion { display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .8rem; border: 1px solid var(--ct-borde-fuerte); border-radius: 999px; font-size: .88rem; cursor: pointer; background: var(--ct-superficie); }
+.ct-chip-opcion:has(input:checked) { border-color: var(--ct-secundario); background: #ECFDF5; color: var(--ct-primario); font-weight: 600; }
+.ct-chip-opcion:focus-within { outline: 2px solid var(--ct-foco); outline-offset: 2px; }

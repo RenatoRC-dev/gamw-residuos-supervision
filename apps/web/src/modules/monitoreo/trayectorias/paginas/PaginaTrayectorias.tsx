@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useSesionActual } from '../../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { ErrorTrayectoria, trayectoriasApi, type JornadaTrayectoria, type DetalleTrayectoria } from '../api/trayectorias';
 import { MapaTrayectoria } from '../componentes/MapaTrayectoria';
+import { SeleccionBuscable } from '../../../../shared/ui/SeleccionBuscable';
+import { fechaHoraBolivia } from '../../../../shared/ui/fecha';
 
 export function PaginaTrayectorias() {
   const { sesion, cerrar } = useSesionActual();
@@ -58,22 +60,19 @@ function Consulta({ token, vencer, jornadaInicial }: { token: string; vencer: (m
     {error && <p role="alert">{error}</p>}
     {(cargandoLista || cargando) && <p role="status">Consultando evidencia autorizada…</p>}
     {!cargandoLista && !error && !jornadas.length && <p>Sin jornadas disponibles en el alcance autorizado.</p>}
-    <label>Jornada autorizada<select value={seleccion} disabled={cargandoLista} onChange={e => {
-      setDatos(null); setSeleccion(e.target.value); setPagina({ desplazamiento: 0, corte: null }); setUnir(false);
-    }}><option value="">Seleccione una jornada</option>
-      {datos && !jornadas.some(j => j.jornadaId === datos.contexto.jornadaId) && <option value={datos.contexto.jornadaId}>{datos.contexto.codigoRuta} · {datos.contexto.jornadaId}</option>}
-      {jornadas.map(j => <option key={j.jornadaId} value={j.jornadaId}>{j.inicioProgramado} · {j.empresaOperadora} · {j.codigoRuta} v{j.numeroVersion} · {j.jornadaId}</option>)}
-    </select></label>
+    <SeleccionBuscable etiqueta="Jornada autorizada" valor={seleccion} disabled={cargandoLista}
+      opciones={(datos && !jornadas.some(j => j.jornadaId === datos.contexto.jornadaId) ? [datos.contexto, ...jornadas] : jornadas).map(j => ({id:j.jornadaId,nombre:`${j.nombreRuta} · ${fechaHoraBolivia(j.inicioProgramado)}`,detalle:`${j.empresaOperadora} · versión ${j.numeroVersion}`}))}
+      cambiar={id => { setDatos(null); setSeleccion(id); setPagina({ desplazamiento: 0, corte: null }); setUnir(false); }} />
     <button disabled={!inicioLista || cargandoLista} onClick={() => setInicioLista(Math.max(0, inicioLista - 50))}>Jornadas anteriores</button>
     <button disabled={siguienteLista === null || cargandoLista} onClick={() => setInicioLista(siguienteLista!)}>Más jornadas</button>
-    {datos && <section aria-label="Evidencia de la jornada">
+    {datos && <section aria-label="Evidencia de la jornada" data-jornada={datos.contexto.jornadaId} data-version-ruta={datos.contexto.rutaVersionId}>
       <h2>{datos.contexto.nombreRuta} · versión {datos.contexto.numeroVersion}</h2>
-      <p>Jornada: {datos.contexto.jornadaId} · Periodo: {datos.contexto.periodoServicioId} · {datos.contexto.empresaOperadora}</p>
-      <p>Programación: {datos.contexto.inicioProgramado} — {datos.contexto.finProgramado ?? 'Fin no informado'}</p>
-      <p>Versión histórica: {datos.contexto.rutaVersionId}. Corte de recepción: {datos.seguimiento.corteRecepcion}.</p>
+      <p>{datos.contexto.empresaOperadora} · {datos.contexto.codigoRuta}</p>
+      <p>Programación: {fechaHoraBolivia(datos.contexto.inicioProgramado)} — {datos.contexto.finProgramado ? fechaHoraBolivia(datos.contexto.finProgramado) : 'Fin no informado'}</p>
+      <p>Corte de recepción: {fechaHoraBolivia(datos.seguimiento.corteRecepcion)}.</p>
       <p><Link to={`/fiscalizacion?jornada=${encodeURIComponent(datos.contexto.jornadaId)}`}>Consultar expediente de inspección y fiscalización</Link></p>
       <p><Link to={`/revision-gps?jornada=${encodeURIComponent(datos.contexto.jornadaId)}`}>Revisar continuidad, coincidencias y separaciones (permisos independientes)</Link></p>
-      <p>Azul: ruta de referencia. Naranja: muestras GPS. Los intervalos sin muestras no acreditan recorrido.</p>
+      <p>Los intervalos sin muestras no acreditan recorrido. La precisión y los horarios se conservan por muestra.</p>
       <label><input type="checkbox" checked={unir} onChange={e => setUnir(e.target.checked)} />Unir muestras de esta página con trazos inferidos</label>
       {unir && <p>Los segmentos discontinuos son conexiones visuales inferidas, no recorrido físico confirmado.</p>}
       {avisoMapa && <p role="status">{avisoMapa}</p>}
@@ -85,9 +84,10 @@ function Consulta({ token, vencer, jornadaInicial }: { token: string; vencer: (m
       <button disabled={!datos.seguimiento.desplazamiento || cargando} onClick={() => setPagina({ desplazamiento: Math.max(0, pagina.desplazamiento - 500), corte: datos.seguimiento.corteRecepcion })}>Muestras anteriores</button>
       <button disabled={datos.seguimiento.siguiente === null || cargando} onClick={() => setPagina({ desplazamiento: datos.seguimiento.siguiente!, corte: datos.seguimiento.corteRecepcion })}>Muestras siguientes</button>
       <button onClick={() => setPagina({ desplazamiento: 0, corte: null })}>Consultar nuevas recepciones</button>
-      <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Captura UUID</th><th>Capturado en</th><th>Recibido en</th><th>Longitud, latitud</th><th>Precisión (m)</th><th>Asignación</th></tr></thead>
-        <tbody>{puntos.map(p => <tr key={p.id}><td>{p.properties.capturaId}</td><td>{p.properties.capturadoEn}</td><td>{p.properties.recibidoEn}</td>
-          <td>{p.geometry.coordinates.join(', ')}</td><td>{p.properties.precisionMetros}</td><td>{p.properties.asignacionJornadaId}</td></tr>)}</tbody></table></div>
+      <details><summary>Registro cronológico de muestras ({puntos.length} en esta página)</summary>
+      <table className="ct-tabla-evidencia"><thead><tr><th>Capturado en</th><th>Recibido en</th><th>Longitud, latitud</th><th>Precisión (m)</th></tr></thead>
+        <tbody>{puntos.map(p => <tr key={p.id} data-captura={p.properties.capturaId} data-capturado={p.properties.capturadoEn} data-recibido={p.properties.recibidoEn} data-coordenadas={p.geometry.coordinates.join(', ')} data-precision={p.properties.precisionMetros} data-asignacion={p.properties.asignacionJornadaId}><td data-etiqueta="Capturado en">{fechaHoraBolivia(p.properties.capturadoEn)}</td><td data-etiqueta="Recibido en">{fechaHoraBolivia(p.properties.recibidoEn)}</td>
+          <td data-etiqueta="Longitud, latitud">{p.geometry.coordinates.join(', ')}</td><td data-etiqueta="Precisión (m)">{p.properties.precisionMetros}</td></tr>)}</tbody></table></details>
     </section>}
   </>;
 }

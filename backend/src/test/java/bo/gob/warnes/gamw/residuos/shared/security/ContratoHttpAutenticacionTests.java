@@ -82,7 +82,9 @@ class ContratoHttpAutenticacionTests extends ContextoAutenticacionSinBd {
                 .andExpect(jsonPath("$.contrasenaHash").doesNotExist())
                 .andExpect(jsonPath("$.contrasena").doesNotExist()).andReturn();
         var cuerpo = json.readTree(respuesta.getResponse().getContentAsString());
-        assertThat(cuerpo.size()).isEqualTo(5);
+        // V26: el contrato agrega cambioContrasenaRequerido (falso para cuentas heredadas).
+        assertThat(cuerpo.size()).isEqualTo(6);
+        assertThat(cuerpo.get("cambioContrasenaRequerido").asBoolean()).isFalse();
         assertThat(Instant.parse(cuerpo.get("expiraEn").asText())).isAfter(Instant.now());
         assertThat(respuesta.getResponse().getContentAsString()).doesNotContain(CLAVE, usuario.contrasenaHash(), SECRETO);
         assertThat(respuesta.getRequest().getSession(false)).isNull();
@@ -91,7 +93,7 @@ class ContratoHttpAutenticacionTests extends ContextoAutenticacionSinBd {
                         "usuarioId", ID, "personaNaturalId", PERSONA, "nombreUsuario", "usuario.prueba"))))
                 .andExpect(jsonPath("$.contrasenaHash").doesNotExist());
         assertThat(json.readTree(mvc.perform(get("/api/autenticacion/actual").header("Authorization", "Bearer " + token()))
-                .andReturn().getResponse().getContentAsString()).size()).isEqualTo(3);
+                .andReturn().getResponse().getContentAsString()).size()).isEqualTo(4);
     }
 
     @Test void credencialesInvalidasTienenElMismoErrorGenerico() throws Exception {

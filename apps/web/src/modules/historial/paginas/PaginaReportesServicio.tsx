@@ -1,3 +1,4 @@
+import { SeleccionContextoHistorico } from '../componentes/SeleccionContextoHistorico';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
@@ -47,17 +48,16 @@ function Reporte() {
     <form onSubmit={consultar} aria-label="Filtros del reporte">
       <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>{' '}
       <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>{' '}
-      <label>Periodo (ID) <input value={filtros.periodoId} onChange={e => setFiltros({ ...filtros, periodoId: e.target.value })} /></label>{' '}
-      <label>Empresa (ID) <input value={filtros.empresaId} onChange={e => setFiltros({ ...filtros, empresaId: e.target.value })} /></label>{' '}
+      <SeleccionContextoHistorico valor={filtros} cambiar={c => setFiltros(f => ({...f,...c}))} />
       <button type="submit" disabled={cargando}>Generar reporte</button>
-      <p>Las fechas se interpretan como fecha de servicio en America/La_Paz. Los identificadores de empresa y periodo se obtienen del historial institucional.</p>
+      <p>Fechas de servicio en hora de Bolivia. Las referencias provienen del historial autorizado.</p>
     </form>
     {error && <p role="alert">{error}</p>}
     {cargando && <p role="status">Consultando registros…</p>}
     {reporte && <section aria-label="Resultado del reporte">
       <p>{reporte.naturaleza}</p>
       <p>Alcance: {reporte.filtros.desde} → {reporte.filtros.hasta} ({reporte.filtros.zonaFechaServicio})
-        {reporte.filtros.empresaId ? ` · empresa ${reporte.filtros.empresaId}` : ''}{reporte.filtros.periodoId ? ` · periodo ${reporte.filtros.periodoId}` : ''}
+        {reporte.filtros.empresaId ? ' · empresa seleccionada' : ''}{reporte.filtros.periodoId ? ' · período seleccionado' : ''}
         {' '}· generado {fecha(reporte.generadoEn)}</p>
       <table><thead><tr><th>Recuento</th><th>Cantidad</th><th>Estado</th><th>Último registro</th><th>Definición y fuente</th></tr></thead>
         <tbody>{reporte.recuentos.map(r => <tr key={r.clave} data-recuento={r.clave}>
@@ -65,7 +65,7 @@ function Reporte() {
           <td>{r.cantidad ?? '—'}</td>
           <td>{ETIQUETA[r.estado] ?? r.estado}</td>
           <td>{fecha(r.ultimoRegistro)}</td>
-          <td>{r.definicion} Fuente: {r.fuente}.{r.permisoRequerido ? ` Permiso: ${r.permisoRequerido}.` : ''}{r.nota ? ` ${r.nota}` : ''}</td>
+          <td>{r.definicion}{r.nota ? ` ${r.nota}` : ''}</td>
         </tr>)}</tbody></table>
       <ul aria-label="Limitaciones">{reporte.limitaciones.map(l => <li key={l}>{l}</li>)}</ul>
     </section>}

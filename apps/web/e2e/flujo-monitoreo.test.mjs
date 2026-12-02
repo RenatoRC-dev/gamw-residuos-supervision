@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
 
 // Únicamente vía MonitoreoMunicipalNavegadorIT. CU-15 (A3): última posición GPS recibida de jornadas con INICIO y sin FIN, con JWT y permiso municipal
 // MONITOREO_JORNADA_CONSULTAR. GPS es evidencia: la ausencia de posición NO significa detención, omisión, fraude ni incumplimiento.
@@ -22,8 +23,17 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
     await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    return (await respuesta.json()).tokenAcceso;
+  };
+  // UX-02: cuenta sin MONITOREO_JORNADA_CONSULTAR: sin entrada de navegación; la URL directa muestra la página 403.
+  const verificarSinMonitoreo = async token => {
+    assert.ok(await sinEnlaceEnInicio(page, 'Monitorear últimas posiciones'), 'Sin acceso ofrecido.');
+    await irA(page, '/monitoreo');
+    await esperarSinAutorizacion(page);
+    assert.equal(await estadoApi(page, base, token, '/api/monitoreo/jornadas?limite=50&desplazamiento=0'), 403, 'El servidor deniega.');
   };
   const abrirMonitoreo = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -100,18 +110,14 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
 
     // ================= Operador A4 (periodo): sin permiso de monitoreo (D1: no se amplía) =================
     await page.getByRole('link', { name: 'Autentíquese para consultar.' }).click();
-    await ingresar(d.operador);
-    await abrirMonitoreo();
-    await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+    await verificarSinMonitoreo(await ingresar(d.operador));
     assert.equal(await page.locator('tbody tr').count(), 0, 'Sin filas para A4.');
     for (const id of Object.values(d.jornadas)) assert.equal(await page.getByText(id).count(), 0, 'Sin datos de otras empresas.');
     // ================= Cuenta sin permiso =================
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-    await ingresar(d.sinPermiso);
-    await abrirMonitoreo();
-    await page.getByRole('alert').filter({ hasText: /\S/ }).waitFor();
+    await verificarSinMonitoreo(await ingresar(d.sinPermiso));
     assert.equal(await page.locator('tbody tr').count(), 0);
     assert.deepEqual(errores, [], 'Sin errores de página.');
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);

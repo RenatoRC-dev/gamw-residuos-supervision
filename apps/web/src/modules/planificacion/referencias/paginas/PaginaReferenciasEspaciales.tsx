@@ -5,6 +5,8 @@ import { useSesionActual } from '../../../administracion/identidad/aplicacion/co
 import { crearMapaReferencias } from '../../../../shared/map/adaptadorReferenciasEspaciales';
 import { ErrorEspacial, referenciasApi, type ReferenciaEspacial, type VersionRutaControl } from '../api/referenciasEspaciales';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useCapacidades } from '../../../../app/capacidades';
+import { SeleccionBuscable } from '../../../../shared/ui/SeleccionBuscable';
 
 export function PaginaReferenciasEspaciales() {
   const { sesion } = useSesionActual();
@@ -14,12 +16,15 @@ export function PaginaReferenciasEspaciales() {
   </main>;
 }
 function Gestion({ token }: { token: string }) {
+  const { efectivas } = useCapacidades();
+  const puedeGestionar = efectivas?.municipales?.includes('REFERENCIA_ESPACIAL_GESTIONAR') === true;
   const [filas, setFilas] = useState<ReferenciaEspacial[]>([]), [rutas, setRutas] = useState<VersionRutaControl[]>([]);
   const [desde, setDesde] = useState(0), [siguiente, setSiguiente] = useState<number | null>(null), [paginaRutas, setPaginaRutas] = useState(0);
   const [revision, setRevision] = useState(0), [versionando, setVersionando] = useState<ReferenciaEspacial | null>(null);
   const [nombre, setNombre] = useState(''), [ruta, setRuta] = useState(''), [motivo, setMotivo] = useState(''), [radio, setRadio] = useState('');
   const [geometria, setGeometria] = useState<Geometry | null>(null), [error, setError] = useState(''), [aviso, setAviso] = useState('');
-  const [ocupado, setOcupado] = useState(false), [soloConsulta, setSoloConsulta] = useState(false);
+  const [ocupado, setOcupado] = useState(false), [gestionDenegada, setSoloConsulta] = useState(false);
+  const soloConsulta = !puedeGestionar || gestionDenegada;
   const nodo = useRef<HTMLDivElement>(null), mapa = useRef<ReturnType<typeof crearMapaReferencias> | null>(null);
   const peticion = useRef<AbortController | null>(null);
   const cambio = useCallback((g: Geometry | null) => setGeometria(g), []);
@@ -37,6 +42,7 @@ function Gestion({ token }: { token: string }) {
   }, [token, desde, revision]);
   useEffect(() => {
     const abort = new AbortController(); setRutas([]);
+    if (!puedeGestionar) return () => abort.abort();
     referenciasApi.rutas(token, paginaRutas, abort.signal).then(r => { if (!abort.signal.aborted) { setRutas(r); setSoloConsulta(false); } })
       .catch(e => {
         if (abort.signal.aborted) return;
@@ -44,7 +50,7 @@ function Gestion({ token }: { token: string }) {
         if (e instanceof ErrorEspacial && e.estado === 403) setSoloConsulta(true); else setError((e as Error).message);
       });
     return () => abort.abort();
-  }, [token, paginaRutas]);
+  }, [token, paginaRutas, puedeGestionar]);
   useEffect(() => {
     const coleccion: FeatureCollection = { type: 'FeatureCollection', features: filas.map(v => ({ type: 'Feature', id: v.id,
       geometry: v.geometria, properties: { nombre: v.nombre, vigenteHasta: v.vigenteHasta } })) };
@@ -52,6 +58,7 @@ function Gestion({ token }: { token: string }) {
   }, [filas]);
   const guardar = async (event: FormEvent) => {
     event.preventDefault();
+    if (!ruta) { setError('Seleccione una versión de ruta.'); return; }
     if (!geometria || !ruta) { setError('Dibuje o seleccione una geometría y su versión de ruta.'); return; }
     peticion.current?.abort(); const abort = new AbortController(); peticion.current = abort; setOcupado(true); setError('');
     try {
@@ -74,16 +81,14 @@ function Gestion({ token }: { token: string }) {
   };
   return <>
     {error && <p role="alert">{error}</p>}{aviso && <p role="status">{aviso}</p>}
-    {soloConsulta && <p role="note">Su cuenta tiene solo consulta: registrar, versionar o cerrar referencias requiere la concesión REFERENCIA_ESPACIAL_GESTIONAR.</p>}
-    <button onClick={() => mapa.current?.dibujar('point')}>Dibujar punto</button>
-    <button onClick={() => mapa.current?.dibujar('polygon')}>Dibujar geocerca</button>
+    {soloConsulta && <p role="note">Vista de consulta de referencias territoriales.</p>}
+    {!soloConsulta && <><button onClick={() => mapa.current?.dibujar('point')}>Dibujar punto</button>
+    <button onClick={() => mapa.current?.dibujar('polygon')}>Dibujar geocerca</button></>}
     <div ref={nodo} aria-label="Editor de referencias espaciales" style={{ height: 420 }} />
-    <form onSubmit={guardar}>
+    {!soloConsulta && <form onSubmit={guardar}>
       <h2>{versionando ? `Nueva versión de ${versionando.nombre}` : 'Registrar referencia'}</h2>
       <label>Nombre<input required maxLength={1000} value={nombre} onChange={e => setNombre(e.target.value)} /></label>
-      <label>Versión de ruta<select required value={ruta} onChange={e => setRuta(e.target.value)}><option value="">Seleccione</option>
-        {ruta && !rutas.some(r => r.rutaVersionId === ruta) && <option value={ruta}>{ruta}</option>}
-        {rutas.map(r => <option key={r.rutaVersionId} value={r.rutaVersionId}>{r.codigo} · {r.nombre} v{r.numeroVersion}</option>)}</select></label>
+      <SeleccionBuscable etiqueta="Versión de ruta" valor={ruta} cambiar={setRuta} opciones={rutas.map(r=>({id:r.rutaVersionId,nombre:r.nombre,detalle:`${r.codigo} · versión ${r.numeroVersion}`}))} />
       <button type="button" disabled={!paginaRutas} onClick={() => setPaginaRutas(Math.max(0, paginaRutas - 100))}>Versiones anteriores</button>
       <button type="button" disabled={rutas.length < 100} onClick={() => setPaginaRutas(paginaRutas + 100)}>Más versiones de ruta</button>
       <label>Radio explícito del punto (m)<input type="number" min="0.01" max="10000" step="any" required={geometria?.type === 'Point'} disabled={geometria?.type !== 'Point'} value={radio} onChange={e => setRadio(e.target.value)} /></label>
@@ -92,10 +97,10 @@ function Gestion({ token }: { token: string }) {
       <p>Geometría: {geometria?.type ?? 'No dibujada'}. MultiPolygon se conserva; para reemplazarlo puede dibujar un Polygon nuevo.</p>
       <button disabled={ocupado}>Guardar {versionando ? 'nueva versión' : 'referencia'}</button>
       <button type="button" onClick={() => { mapa.current?.limpiar(); setVersionando(null); setGeometria(null); setNombre(''); setRadio(''); }}>Nuevo registro</button>
-    </form>
+    </form>}
     <p>Mapa y listado muestran esta página de versiones, incluidas las cerradas; no son ubicaciones oficiales precargadas.</p>
-    <ul>{filas.map(v => <li key={v.id}>{v.nombre} · {v.tipo} v{v.numeroVersion} · RutaVersion {v.rutaVersionId} · {v.vigenteDesde} — {v.vigenteHasta ?? 'Abierta'} · Radio {v.radioMetros ?? 'No aplica'} m
-      {!v.vigenteHasta && <><button disabled={ocupado} onClick={() => { setVersionando(v); setNombre(v.nombre); setRuta(v.rutaVersionId); setGeometria(v.geometria); setRadio(v.radioMetros?.toString() ?? ''); setMotivo(''); }}>Preparar nueva versión</button>
+    <ul>{filas.map(v => <li key={v.id}>{v.nombre} · {v.tipo} v{v.numeroVersion} · {rutas.find(r=>r.rutaVersionId===v.rutaVersionId)?.nombre ?? 'Referencia conservada'} · {v.vigenteDesde} — {v.vigenteHasta ?? 'Abierta'} · Radio {v.radioMetros ?? 'No aplica'} m
+      {!soloConsulta && !v.vigenteHasta && <><button disabled={ocupado} onClick={() => { setVersionando(v); setNombre(v.nombre); setRuta(v.rutaVersionId); setGeometria(v.geometria); setRadio(v.radioMetros?.toString() ?? ''); setMotivo(''); }}>Preparar nueva versión</button>
         <button disabled={ocupado} onClick={() => void cerrar(v)}>Cerrar vigencia conservando historia</button></>}
     </li>)}</ul>
     <button disabled={!desde} onClick={() => setDesde(Math.max(0, desde - 100))}>Página anterior</button>

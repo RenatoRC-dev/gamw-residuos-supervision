@@ -4,6 +4,8 @@ export interface IdentidadUsuario {
   usuarioId: string;
   personaNaturalId: string;
   nombreUsuario: string;
+  /** V26: credencial temporal vigente; el servidor bloquea toda operación salvo cambiar la contraseña o cerrar sesión. */
+  cambioContrasenaRequerido?: boolean;
 }
 export interface SesionAutenticada extends IdentidadUsuario {
   tokenAcceso: string;
@@ -21,7 +23,17 @@ function identidad(datos: unknown): IdentidadUsuario {
   if (['usuarioId', 'personaNaturalId', 'nombreUsuario'].some(k => typeof d[k] !== 'string' || !d[k])) {
     throw new Error('Respuesta de identidad inválida.');
   }
-  return { usuarioId: d.usuarioId as string, personaNaturalId: d.personaNaturalId as string, nombreUsuario: d.nombreUsuario as string };
+  return { usuarioId: d.usuarioId as string, personaNaturalId: d.personaNaturalId as string, nombreUsuario: d.nombreUsuario as string,
+    ...(d.cambioContrasenaRequerido === true ? { cambioContrasenaRequerido: true } : {}) };
+}
+function sesionValida(datos: unknown): SesionAutenticada {
+  const usuario = identidad(datos);
+  const d = datos as Record<string, unknown>;
+  if (typeof d.tokenAcceso !== 'string' || !d.tokenAcceso || typeof d.expiraEn !== 'string' ||
+    !Number.isFinite(Date.parse(d.expiraEn)) || Date.parse(d.expiraEn) <= Date.now()) {
+    throw new Error('Respuesta de sesión inválida.');
+  }
+  return { ...usuario, tokenAcceso: d.tokenAcceso, expiraEn: d.expiraEn };
 }
 
 async function solicitar(ruta: string, signal: AbortSignal, cuerpo?: unknown, token?: string): Promise<unknown> {
@@ -37,18 +49,20 @@ async function solicitar(ruta: string, signal: AbortSignal, cuerpo?: unknown, to
 
 export const autenticacionApi = {
   async iniciar(nombreUsuario: string, contrasena: string, signal: AbortSignal): Promise<SesionAutenticada> {
-    const datos = await solicitar('login', signal, { nombreUsuario, contrasena });
-    const usuario = identidad(datos);
-    const d = datos as Record<string, unknown>;
-    if (typeof d.tokenAcceso !== 'string' || !d.tokenAcceso || typeof d.expiraEn !== 'string' ||
-      !Number.isFinite(Date.parse(d.expiraEn)) || Date.parse(d.expiraEn) <= Date.now()) {
-      throw new Error('Respuesta de sesión inválida.');
-    }
-    return { ...usuario, tokenAcceso: d.tokenAcceso, expiraEn: d.expiraEn };
+    return sesionValida(await solicitar('login', signal, { nombreUsuario, contrasena }));
   },
   async actual(token: string, signal: AbortSignal): Promise<IdentidadUsuario> {
     return identidad(await solicitar('actual', signal, undefined, token));
   },
+  /** Devuelve una sesión nueva: el servidor revoca los tokens anteriores al cambiar la credencial. */
+  async cambiarContrasena(token: string, datos: { contrasenaActual: string; contrasenaNueva: string; confirmacion: string }, signal: AbortSignal): Promise<SesionAutenticada> {
+    return sesionValida(await solicitar('contrasena', signal, datos, token));
+  },
+  /** Cierre en el servidor (revoca la sesión temporal de primer acceso). Sin efecto si falla la red. */
+  async cerrar(token: string): Promise<void> {
+    try { await fetch(`${apiConfig.baseUrl}/autenticacion/cierre`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, redirect: 'error', credentials: 'omit', cache: 'no-store' }); } catch { /* cierre local igualmente */ }
+  },
 };
 
-export type ApiAutenticacion = typeof autenticacionApi;
+// cambiarContrasena/cerrar son opcionales para dobles de prueba que solo cubren el inicio de sesión.
+export type ApiAutenticacion = Pick<typeof autenticacionApi, 'iniciar' | 'actual'> & Partial<Pick<typeof autenticacionApi, 'cambiarContrasena' | 'cerrar'>>;

@@ -13,10 +13,13 @@ export function crearMapaTrayectoria(elemento: HTMLElement, aviso: (texto: strin
   let destruido = false;
   let ajustado = false;
   let referencias: FeatureCollection = vacio;
+  const capas = { referencia: true, muestras: true };
   let datos: { puntos: FeatureCollection<Point>; ruta: LineString | null; unir: boolean; ajustar: boolean } | null = null;
   const pintar = () => {
     if (!listo || !datos || destruido) return;
     mapa.getSource<GeoJSONSource>('muestras')?.setData(datos.puntos);
+    mapa.setLayoutProperty('referencia-linea', 'visibility', capas.referencia ? 'visible' : 'none');
+    mapa.setLayoutProperty('gps-muestras', 'visibility', capas.muestras ? 'visible' : 'none');
     mapa.getSource<GeoJSONSource>('controles')?.setData(referencias);
     mapa.getSource<GeoJSONSource>('referencia')?.setData(datos.ruta ? { type: 'Feature', properties: {}, geometry: datos.ruta } : vacio);
     const coordenadas = datos.puntos.features.map(p => p.geometry.coordinates);
@@ -35,11 +38,11 @@ export function crearMapaTrayectoria(elemento: HTMLElement, aviso: (texto: strin
     mapa.addLayer({ id: 'geocercas-area', type: 'fill', source: 'controles', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#7c3aed', 'fill-opacity': 0.15 } });
     mapa.addLayer({ id: 'geocercas-borde', type: 'line', source: 'controles', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#7c3aed', 'line-width': 2 } });
     mapa.addLayer({ id: 'puntos-control', type: 'circle', source: 'controles', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#7c3aed', 'circle-radius': 8, 'circle-opacity': 0.65 } });
-    mapa.addLayer({ id: 'referencia-linea', type: 'line', source: 'referencia', paint: { 'line-color': '#1565c0', 'line-width': 4 } });
+    mapa.addLayer({ id: 'referencia-linea', type: 'line', source: 'referencia', paint: { 'line-color': '#1565c0', 'line-width': 4, 'line-dasharray': [3, 2] } });
     mapa.addLayer({ id: 'tramos-inferidos', type: 'line', source: 'inferencias',
-      paint: { 'line-color': '#b45309', 'line-width': 2, 'line-dasharray': [2, 3] } });
+      paint: { 'line-color': '#6b7280', 'line-width': 2, 'line-dasharray': [2, 3] } });
     mapa.addLayer({ id: 'gps-muestras', type: 'circle', source: 'muestras',
-      paint: { 'circle-radius': 5, 'circle-color': ['case', ['boolean', ['get', 'sinActualizacionReciente'], false], '#6b7280', '#b45309'],
+      paint: { 'circle-radius': 5, 'circle-color': ['case', ['boolean', ['get', 'sinActualizacionReciente'], false], '#6b7280', '#0D7965'],
         'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } });
     mapa.on('click', 'gps-muestras', evento => {
       const p = evento.features?.[0];
@@ -53,6 +56,9 @@ export function crearMapaTrayectoria(elemento: HTMLElement, aviso: (texto: strin
   return {
     mostrar(puntos: FeatureCollection<Point>, ruta: LineString | null, unir: boolean, ajustar = true) { datos = { puntos, ruta, unir, ajustar }; pintar(); },
     mostrarReferencias(coleccion: FeatureCollection) { referencias = coleccion; if (listo) mapa.getSource<GeoJSONSource>('controles')?.setData(referencias); },
+    capas(referencia: boolean, muestras: boolean) { capas.referencia = referencia; capas.muestras = muestras; pintar(); },
+    ajustar() { ajustado = false; pintar(); },
+    redimensionar() { if (!destruido) mapa.resize(); },
     destruir() { destruido = true; mapa.remove(); },
   };
 }

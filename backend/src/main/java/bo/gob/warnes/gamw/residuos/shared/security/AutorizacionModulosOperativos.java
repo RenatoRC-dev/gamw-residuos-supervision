@@ -38,7 +38,7 @@ public class AutorizacionModulosOperativos implements WebMvcConfigurer,HandlerIn
         if(!lectura && ruta.endsWith("/reprogramaciones")) throw new AccessDeniedException("Reprogramación institucional exclusivamente por /api/empresa/jornadas y concesión por periodo.");
         String permiso=modulo+(lectura?"_CONSULTAR":modulo.equals("JORNADAS")?(ruta.endsWith("/asignaciones") || ruta.endsWith("/reasignaciones")?"_ASIGNAR":"_PROGRAMAR"):"_GESTIONAR");
         if(!Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM concesion_permiso c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
+            SELECT EXISTS(SELECT 1 FROM concesion_municipal_efectiva c JOIN usuario u ON u.id=c.usuario_id WHERE u.id=? AND u.activo
              AND c.permiso=? AND c.alcance='MUNICIPAL_GAMW' AND c.revocado_en IS NULL)
             """,Boolean.class,actor.usuarioId(),permiso))) throw new AccessDeniedException("Permiso municipal explícito requerido; el ámbito empresarial usa las rutas /api/empresa con periodo validado.");
         response.setHeader("Cache-Control","no-store");response.setHeader("Vary","Authorization");return true;
