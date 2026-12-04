@@ -7,11 +7,26 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 
 class MainActivity : FlutterActivity() {
     private var pendiente: MethodChannel.Result? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"gamw/conectividad").setMethodCallHandler { call,result ->
+            if(call.method != "estado") result.notImplemented()
+            else {
+                val gestor=getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                val red=gestor.activeNetwork
+                val capacidades=red?.let { gestor.getNetworkCapabilities(it) }
+                result.success(when {
+                    capacidades == null -> "SIN_RED"
+                    capacidades.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "VALIDADA"
+                    else -> "SIN_VALIDAR"
+                })
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"gamw/gps").setMethodCallHandler { call,result ->
             when(call.method) {
                 "permisos" -> {

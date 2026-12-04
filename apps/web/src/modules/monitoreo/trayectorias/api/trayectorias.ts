@@ -11,6 +11,7 @@ export interface MetadatosGps {
   usuarioId: string; capturadoEn: string; recibidoEn: string; precisionMetros: number;
 }
 export interface DetalleTrayectoria {
+  responsabilidad?:{placa:string|null;responsable:string|null;periodo:string;fuente:'evidencia'|'programacion'};
   contexto: JornadaTrayectoria; rutaReferencia: LineString;
   seguimiento: { trayectoria: FeatureCollection<Point, MetadatosGps>; desplazamiento: number;
     siguiente: number | null; corteRecepcion: string };

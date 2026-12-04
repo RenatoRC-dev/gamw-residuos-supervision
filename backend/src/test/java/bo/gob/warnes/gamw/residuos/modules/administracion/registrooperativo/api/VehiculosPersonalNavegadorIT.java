@@ -72,7 +72,8 @@ class VehiculosPersonalNavegadorIT extends IntegracionPostgresV8 {
     @Test @Timeout(value=6,unit=TimeUnit.MINUTES)
     void administradorGestionaVehiculosYPersonalConservandoLaHistoria() throws Exception {
         String admin="vp-adm-"+sufijo,lector="vp-lec-"+sufijo,operador="vp-op-"+sufijo,revocado="vp-rev-"+sufijo;
-        usuario(admin,"EMPRESAS_CONSULTAR","PERSONAS_CONSULTAR","PERSONAS_GESTIONAR","VEHICULOS_CONSULTAR","VEHICULOS_GESTIONAR");
+        // La incorporación de personal se orienta por un período de la empresa: el gestor necesita consultarlos (PERIODOS_CONSULTAR).
+        usuario(admin,"EMPRESAS_CONSULTAR","PERIODOS_CONSULTAR","PERSONAS_CONSULTAR","PERSONAS_GESTIONAR","VEHICULOS_CONSULTAR","VEHICULOS_GESTIONAR");
         usuario(lector,"EMPRESAS_CONSULTAR","PERSONAS_CONSULTAR","VEHICULOS_CONSULTAR");
         UUID uRevocado=usuario(revocado,"VEHICULOS_CONSULTAR","VEHICULOS_GESTIONAR");
         UUID uOperador=usuario(operador);
@@ -82,6 +83,8 @@ class VehiculosPersonalNavegadorIT extends IntegracionPostgresV8 {
         jdbc.update("INSERT INTO empresa_operadora VALUES (?,NULL,?,NULL,true,now(),now())",empresaA,razonA);
         jdbc.update("INSERT INTO empresa_operadora VALUES (?,NULL,?,NULL,true,now(),now())",empresaB,razonB);
         jdbc.update("INSERT INTO periodo_servicio VALUES (?,?,DATE '2026-01-01',DATE '2026-12-31',true,now(),now())",periodoA,empresaA);
+        // La incorporación de personal se orienta por un período activo de la empresa (UI vigente): B también tiene uno.
+        jdbc.update("INSERT INTO periodo_servicio VALUES (?,?,DATE '2026-01-01',DATE '2026-12-31',true,now(),now())",UUID.randomUUID(),empresaB);
         jdbc.update("INSERT INTO ruta VALUES (?,?,?,true,now(),now())",ruta,"VP-"+ruta,"Ruta sintética no oficial");
         jdbc.update("INSERT INTO ruta_version VALUES (?,?,1,ST_GeomFromText('LINESTRING(-63.1 -17.7,-63.1 -17.6)',4326),'2025-01-01T00:00:00Z',NULL,NULL,now())",version,ruta);
         jdbc.update("INSERT INTO jornada VALUES (?,?,?,?,NULL,NULL,NULL,true,now(),now())",jornada,periodoA,version,Timestamp.from(Instant.parse("2026-06-15T12:00:00Z")));
@@ -114,8 +117,9 @@ class VehiculosPersonalNavegadorIT extends IntegracionPostgresV8 {
                 Thread.sleep(100);
             }
             assertThat(listo).as("Vite nuevo en puerto aislado").isTrue();
-            var payload=Map.of("clave",clave,"admin",admin,"lector",lector,"empresaA",razonA,"empresaB",razonB,"ci",ci,"nombres",nombres,
-                    "ciAsignado",ciAsignado,"placa",placa,"placaAsignada",placaAsignada);
+            var payload=Map.ofEntries(Map.entry("clave",clave),Map.entry("admin",admin),Map.entry("lector",lector),Map.entry("empresaA",razonA),
+                    Map.entry("empresaB",razonB),Map.entry("ci",ci),Map.entry("nombres",nombres),Map.entry("ciAsignado",ciAsignado),
+                    Map.entry("nombreAsignado","Conductor asignado "+sufijo),Map.entry("placa",placa),Map.entry("placaAsignada",placaAsignada));
             var prueba=new ProcessBuilder("node","--test","e2e/flujo-vehiculos-personal.test.mjs").directory(directorio.toFile()).redirectErrorStream(true);
             var env=prueba.environment();
             env.put("GAMW_WEB_INTEGRACION","true"); env.put("GAMW_WEB_TEST_BASE","http://127.0.0.1:"+web); env.put("GAMW_WEB_TEST_DATOS",json.writeValueAsString(payload));

@@ -201,7 +201,9 @@ button.nav-grupo-titulo:hover:not(:disabled) { background: var(--ct-nav-fondo-ho
 }
 .barra-contexto { display: flex; align-items: baseline; gap: .5rem; min-width: 0; flex: 1; }
 .barra-grupo { color: var(--ct-texto-suave); font-size: .85rem; white-space: nowrap; }
-.barra-grupo::after { content: "/"; margin-left: .5rem; color: var(--ct-borde-fuerte); }
+.barra-grupo::after { content: "/"; content: "/" / ""; margin-left: .5rem; color: var(--ct-borde-fuerte); }
+a.barra-inicio { color: var(--ct-secundario); text-decoration: none; }
+a.barra-inicio:hover, a.barra-inicio:focus-visible { text-decoration: underline; }
 .barra-titulo { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .contenido { flex: 1; padding: 2rem 2rem 3rem; }
 .contenido:focus { outline: none; }
@@ -245,7 +247,7 @@ button.nav-grupo-titulo:hover:not(:disabled) { background: var(--ct-nav-fondo-ho
   .barra-publica { padding: 0 1rem; }
   .marca-publica img { width: 124px; }
   .barra-isotipo { display: block !important; }
-  .barra-grupo { display: none; }
+  .barra-grupo:not(.barra-inicio) { display: none; }
   .contenido { padding: 1.25rem 1rem 2.5rem; }
   .menu-sesion-cuenta { max-width: 7.5rem; }
 }

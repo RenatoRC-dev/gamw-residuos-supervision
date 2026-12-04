@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { elegirJornadaPaginada } from './paginacion.mjs';
 import { abrirFormulario, desplegar } from './interfaz.mjs';
+import { irA } from './navegacion.mjs';
 
 // Únicamente vía AdministracionCuentasNavegadorIT. CU-02 (A1): administración de una cuenta en la interfaz real con JWT. Nombre duplicado
 // (409) y 503 sin falso éxito ni cambio; cambio de nombre confirmado y auditado; desactivación que invalida la sesión abierta de la cuenta
@@ -25,11 +26,11 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     const login = p.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await p.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), esperado);
-    if (esperado === 200) await p.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    if (esperado === 200) await p.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -91,7 +92,7 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await formBaja.getByRole('checkbox').check();
     await formBaja.getByRole('button', { name: 'Desactivar cuenta' }).click();
     await page.getByRole('heading', { name: `${d.nuevo} · Inactiva`, exact: true }).waitFor();
-    await page.getByText('Reactivación bloqueada hasta resolver credenciales y sesiones anteriores; no se rehabilitan JWT implícitamente.').waitFor();
+    await page.getByText('La reactivación no está disponible. Solicite la revisión de la cuenta a la administración.').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Desactivar cuenta' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Iniciar desactivación' }).count(), 0, 'Inactiva: sin acción de baja.');
     await page.getByText(/· CUENTA_DESACTIVAR · actor .* · Baja administrativa sintética/).waitFor();
@@ -101,9 +102,10 @@ test('CU-02: A1 renombra y desactiva una cuenta; la sesión abierta pierde acces
     await salir();
 
     // ---- La sesión ya abierta de la cuenta desactivada pierde acceso; el nuevo ingreso se rechaza ----
-    await otra.getByRole('link', { name: 'Inicio', exact: true }).click();
+    // Se vuelve a abrir la vista por URL interna (el panel principal también consultaría y cerraría la sesión con su propio 401).
+    await irA(otra, '/acceso');
     const denegado = otra.waitForResponse(r => r.url().includes('/api/reclamos-institucionales/opciones'));
-    await otra.getByRole('link', { name: 'Gestionar reclamos institucionales y puntos críticos' }).click();
+    await irA(otra, '/reclamos');
     assert.equal((await denegado).status(), 401, 'El JWT emitido antes de la desactivación ya no sirve.');
     await ingresar(otra, d.nuevo, 401);
 

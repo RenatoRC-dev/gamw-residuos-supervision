@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { elegirJornadaPaginada } from './paginacion.mjs';
+import { irA, abrirDetalleHistorico } from './navegacion.mjs';
 
 // Únicamente vía FlujoMunicipalNavegadorIT. CU-20 (A3): registro de una inspección de campo SIN fotografías por la interfaz real con JWT y
 // permiso INSPECCION_REGISTRAR. Es una observación humana: no crea resultado de fiscalización. Fotografías deshabilitadas (política pendiente).
@@ -28,11 +28,14 @@ test('CU-20: A3 registra una inspección sin fotografías en el navegador (idemp
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     // La sesión vive en memoria: navegación solo con enlaces de la aplicación.
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Registrar inspección y fiscalizar jornada' }).click();
-    await elegirJornadaPaginada(page, 'Jornada', 'Página siguiente', jornada);
+    await page.getByRole('heading', { name: 'Inspección y fiscalización municipal', exact: true }).waitFor();
+    // Expediente por enlace directo (el directorio filtra por fecha) y pestaña «Inspecciones».
+    await irA(page, `/fiscalizacion?jornada=${jornada}`);
+    await page.getByRole('tab', { name: /^Inspecciones/ }).click();
     const formulario = page.getByRole('form', { name: 'Registrar inspección de campo' });
     await formulario.waitFor();
     await page.getByText('Fotografías deshabilitadas: política pendiente.', { exact: false }).waitFor();
@@ -67,25 +70,21 @@ test('CU-20: A3 registra una inspección sin fotografías en el navegador (idemp
     assert.ok(solicitud(cuerpos[0]) && solicitud(cuerpos[0]) === solicitud(cuerpos[1]), 'El reintento reenvía la misma solicitud.');
 
     // La inspección aparece en el expediente: observación, autor, fechas, coordenadas [longitud, latitud]; sin fotografías ni resultado.
-    await page.getByRole('heading', { name: /^Inspección [0-9a-f-]{36}$/ }).waitFor();
+    // Identidad de la inspección como atributo de datos (sin UUID visible); coordenadas en formato latitud, longitud.
+    const inspeccion = page.locator('article[data-inspeccion-id]');
+    await inspeccion.first().waitFor();
     await page.locator('article p', { hasText: observacion }).waitFor();
-    await page.getByText('Coordenadas declaradas: -10.75, 20.25').waitFor();
+    await page.getByText('Coordenadas declaradas: 20.250000, -10.750000').waitFor();
     await page.getByText('Sin fotografías anexas; no se deduce ausencia de inspección.').waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Resultado humano registrado' }).count(), 0, 'Registrar una inspección no crea un resultado de fiscalización.');
-    assert.equal(await page.getByRole('heading', { name: /^Inspección [0-9a-f-]{36}$/ }).count(), 1, 'Una sola inspección (sin duplicado).');
+    assert.equal(await inspeccion.count(), 1, 'Una sola inspección (sin duplicado).');
     const texto = await page.locator('main').innerText();
     assert.ok(!/\b(cumple|incumple)\b/i.test(texto), 'No debe emitirse un veredicto automático.');
 
     // Historial CU-29: la inspección se cuenta con el permiso propio.
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Consultar historial institucional del servicio' }).click();
-    await page.getByLabel('Jornada (ID)').fill(jornada);
-    const filtrada = page.waitForResponse(r => r.url().includes('/api/historial-servicio/jornadas?') && r.url().includes(`jornadaId=${jornada}`));
-    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-    assert.equal((await filtrada).status(), 200);
-    await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
-    await page.locator('table tbody tr').getByRole('button', { name: 'Ver detalle' }).click();
-    await page.getByText(/identidad histórica \(ID\)/).waitFor(); // detalle cargado
+    await abrirDetalleHistorico(page, jornada); // filtro exacto por jornada (una fila) y detalle cargado
     const inspecciones = page.locator('li').filter({ hasText: /^Inspecciones/ });
     assert.equal(await inspecciones.count(), 1);
     await inspecciones.getByText('Con registros (1)').waitFor();

@@ -26,8 +26,9 @@ class _AccesoConductorState extends State<AccesoConductor> {
           : null;
       _errorClave = widget.clave.text.isEmpty ? 'Indique su contraseña.' : null;
     });
-    if (_errorNombre == null && _errorClave == null && !widget.ocupado)
+    if (_errorNombre == null && _errorClave == null && !widget.ocupado) {
       widget.entrar();
+    }
   }
 
   @override
@@ -46,7 +47,7 @@ class _AccesoConductorState extends State<AccesoConductor> {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF075640),
+            color: const Color(0xFF064E3B),
           ),
         ),
         const SizedBox(height: 8),

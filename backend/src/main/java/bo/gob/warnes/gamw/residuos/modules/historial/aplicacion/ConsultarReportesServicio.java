@@ -51,8 +51,12 @@ public class ConsultarReportesServicio {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El periodo indicado no pertenece a la empresa indicada.");
 
         var r = new ArrayList<Recuento>();
-        r.add(consultado("jornadas", "Jornadas programadas", "Número de " + ALCANCE + "; incluye las sustituidas por reprogramación.",
+        r.add(consultado("jornadas", "Servicios programados", "Número de servicios individuales (" + ALCANCE + "); incluye los sustituidos por reprogramación. Un servicio es una ruta con su vehículo y responsable.",
             "jornada", "JORNADAS_CONSULTAR", () -> repositorio.jornadas(desde, hasta, periodo, empresa), null));
+        r.add(consultado("jornadasColectivas", "Jornadas colectivas", "Número de jornadas colectivas registradas con al menos un servicio en el alcance; cada una se cuenta una vez. Los servicios anteriores a CR-JOR-01 no pertenecen a ninguna.",
+            "jornada_colectiva", "JORNADAS_CONSULTAR", () -> repositorio.jornadasColectivas(desde, hasta, periodo, empresa), null));
+        r.add(consultado("vehiculosAsignados", "Vehículos asignados (distintos)", "Número de vehículos distintos con asignación vigente en servicios vigentes del alcance; un vehículo con varios servicios cuenta una vez.",
+            "asignacion_jornada", "JORNADAS_CONSULTAR", () -> repositorio.vehiculosAsignados(desde, hasta, periodo, empresa), null));
         r.add(consultado("jornadasSustituidas", "Jornadas sustituidas por reprogramación", "Número de " + ALCANCE + " marcadas como no vigentes por una reprogramación.",
             "jornada (vigente = false)", "JORNADAS_CONSULTAR", () -> repositorio.jornadasSustituidas(desde, hasta, periodo, empresa), null));
         r.add(consultado("jornadasConAsignacion", "Jornadas con asignación registrada", "Número de " + ALCANCE + " con al menos un registro de asignación (vigente o histórico).",
@@ -88,6 +92,50 @@ public class ConsultarReportesServicio {
             "La ausencia de registros no implica incumplimiento; «acceso no permitido» significa que no se sabe si existen registros.",
             "Sin exportación: no existe un formato aprobado. Responsables municipales (A2) y supervisores de empresa (A4) sin acceso hasta resolver D1.",
             "«Último registro» es la fecha más reciente de registro o recepción en la fuente dentro del alcance; no indica una carga programada."));
+    }
+
+    /**
+     * Tabla operativa descriptiva por jornada. Cada bloque de datos solo se informa con el permiso propio de su fuente; sin él va null
+     * (no «cero»). La ejecución registrada (INICIO/FIN) se informa solo a quien ya puede monitorear ejecución (MONITOREO_JORNADA_CONSULTAR).
+     */
+    public record JornadaOperativa(UUID id, Instant inicioProgramado, Instant finProgramado, boolean vigente, UUID empresaId, String empresa, UUID periodoId,
+            String codigoRuta, String nombreRuta, int numeroVersion, String placa, String ejecucion, Instant inicioRegistrado, Instant finRegistrado,
+            Long muestrasGps, Instant ultimaCaptura, Long incidencias, Long inspecciones, Boolean fiscalizada,
+            Long correctivas, Long correctivasRespondidas, Long correctivasVerificadas) { }
+    public record TablaJornadas(Filtros filtros, Instant generadoEn, List<JornadaOperativa> jornadas, boolean truncada, Map<String, Boolean> fuentes, String naturaleza) { }
+    public static final int LIMITE_TABLA = 200;
+
+    public TablaJornadas jornadas(UsuarioAutenticado actor, LocalDate desde, LocalDate hasta, UUID periodo, UUID empresa) {
+        return jornadasAcotadas(actor, desde, hasta, periodo, empresa, LIMITE_TABLA);
+    }
+    /** Documento mensual acotado; la tabla web conserva su límite y las mismas autorizaciones. */
+    public TablaJornadas jornadasDocumento(UsuarioAutenticado actor, LocalDate desde, LocalDate hasta, UUID periodo, UUID empresa) {
+        return jornadasAcotadas(actor, desde, hasta, periodo, empresa, 500);
+    }
+    private TablaJornadas jornadasAcotadas(UsuarioAutenticado actor, LocalDate desde, LocalDate hasta, UUID periodo, UUID empresa, int limite) {
+        permisos.exigirConsultaHistorialServicio(actor);
+        validar(desde, hasta, periodo, empresa);
+        if (ChronoUnit.DAYS.between(desde, hasta) > 92) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La tabla operativa admite como máximo 93 días.");
+        boolean ejec = permisos.tiene(actor, "MONITOREO_JORNADA_CONSULTAR"), gps = permisos.tiene(actor, "TRAYECTORIA_JORNADA_CONSULTAR"),
+            corr = permisos.tiene(actor, "CORRECTIVA_CONSULTAR"), fisc = permisos.tiene(actor, "FISCALIZACION_CONSULTAR");
+        var filas = repositorio.filasJornadas(desde, hasta, periodo, empresa, limite + 1);
+        var salida = filas.stream().limit(limite).map(f -> new JornadaOperativa(f.id(), f.inicioProgramado(), f.finProgramado(), f.vigente(),
+            f.empresaId(), f.empresa(), f.periodoId(), f.codigoRuta(), f.nombreRuta(), f.numeroVersion(), f.placa(),
+            !ejec ? null : f.finRegistrado() != null ? "FIN_REGISTRADO" : f.inicioRegistrado() != null ? "INICIO_REGISTRADO" : "SIN_INICIO_REGISTRADO",
+            ejec ? f.inicioRegistrado() : null, ejec ? f.finRegistrado() : null,
+            gps ? f.muestrasGps() : null, gps ? f.ultimaCaptura() : null,
+            corr ? f.incidencias() : null, fisc ? f.inspecciones() : null, fisc ? f.fiscalizada() : null,
+            corr ? f.correctivas() : null, corr ? f.correctivasRespondidas() : null, corr ? f.correctivasVerificadas() : null)).toList();
+        return new TablaJornadas(new Filtros(desde, hasta, periodo, empresa, ZONA), Instant.now().truncatedTo(ChronoUnit.MICROS), salida, filas.size() > limite,
+            Map.of("ejecucion", ejec, "gps", gps, "correctivas", corr, "fiscalizacion", fisc), NATURALEZA);
+    }
+    private void validar(LocalDate desde, LocalDate hasta, UUID periodo, UUID empresa) {
+        if (desde == null || hasta == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique 'desde' y 'hasta' (AAAA-MM-DD).");
+        if (desde.isAfter(hasta)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rango de fechas es contradictorio: 'desde' no puede ser posterior a 'hasta'.");
+        if (empresa != null && !repositorio.empresaExiste(empresa)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Empresa operadora no encontrada.");
+        if (periodo != null && !repositorio.periodoExiste(periodo, null)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Periodo de servicio no encontrado.");
+        if (periodo != null && empresa != null && !repositorio.periodoExiste(periodo, empresa))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El periodo indicado no pertenece a la empresa indicada.");
     }
 
     private Recuento consultado(String clave, String nombre, String definicion, String fuente, String permiso, Supplier<Conteo> conteo, String nota) {

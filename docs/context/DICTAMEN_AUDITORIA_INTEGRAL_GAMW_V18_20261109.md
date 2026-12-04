@@ -243,7 +243,7 @@ Build pasó. Hay páginas en `/monitoreo`, `/trayectorias`, `/revision-gps`, `/r
 **Para recuperar un estado Git de solo lectura (sin modificar):**
 
 ```powershell
-$repo='D:\2-2026\Taller de Grado\Proyecto\Desarrollo'
+$repo='<RAIZ_DEL_REPOSITORIO_CLONADO>'
 Set-Location $repo
 git status --short
 git diff --check

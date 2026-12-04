@@ -30,9 +30,10 @@ class _Api extends ClienteBackend {
     String? token,
   }) async {
     rutas.add(ruta);
-    if (ruta == 'autenticacion/contrasena' && rechazar)
+    if (ruta == 'autenticacion/contrasena' && rechazar) {
       throw const ErrorBackend(400);
-    if (ruta == 'autenticacion/login' || ruta == 'autenticacion/contrasena')
+    }
+    if (ruta == 'autenticacion/login' || ruta == 'autenticacion/contrasena') {
       return {
         'tokenAcceso': ruta.endsWith('login') ? 'temporal' : 'renovado',
         'usuarioId': 'persona-autenticada',
@@ -44,6 +45,7 @@ class _Api extends ClienteBackend {
             .toIso8601String(),
         'cambioContrasenaRequerido': ruta.endsWith('login'),
       };
+    }
     return <String, Object>{};
   }
 }

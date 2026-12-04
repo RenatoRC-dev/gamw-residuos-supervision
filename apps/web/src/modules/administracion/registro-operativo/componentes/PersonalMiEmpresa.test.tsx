@@ -92,7 +92,7 @@ it('cierre de vínculo: valida el período y muestra la denegación del servidor
   fireEvent.change(screen.getByLabelText(/^Fin del vínculo/), { target: { value: '2027-03-01' } });
   fireEvent.change(screen.getByLabelText(/^Motivo/), { target: { value: 'Fin de contrato' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-  expect(await screen.findByText('Debe estar entre 2026-01-01 y 2026-12-31.')).toBeInTheDocument();
+  expect(await screen.findByText('Debe estar entre 01/01/2026 y 31/12/2026.')).toBeInTheDocument();
   expect(apiPersonal.actualizarVinculoEmpresa).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText(/^Fin del vínculo/), { target: { value: '2026-09-30' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));

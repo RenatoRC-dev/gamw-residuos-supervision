@@ -5,7 +5,7 @@ import { ErrorHttp } from '../../../../shared/api/http';
 import { useSesionActual } from '../../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { BarraFiltros, Boton, Busqueda, Campo, EstadoVacio, Notificacion, TablaResponsiva } from '../../../../shared/ui/Institucional';
 import { DialogoConfirmacion } from '../../../../shared/ui/DialogoConfirmacion';
-import { fechaHoraBolivia } from '../../../../shared/ui/fecha';
+import { fechaBolivia, fechaHoraBolivia, periodoBolivia } from '../../../../shared/ui/fecha';
 import { apiCuentas, correoValido, type CuentaCreada } from '../../identidad/api/cuentas';
 import { CredencialRevelada, ReemitirCredencial } from '../../identidad/presentacion/CredencialTemporal';
 import { nombrePerfil } from '../../identidad/presentacion/modeloAcceso';
@@ -72,7 +72,7 @@ export function PersonalMiEmpresa({ datos, periodo, actualizar }: { datos: Equip
           descripcion={puede && !datos.personal.length ? 'Use «Incorporar persona» para registrar a su primer trabajador.' : undefined} />
       : <TablaResponsiva etiqueta="Personal de mi empresa" registros={filas.slice(actual * 10, actual * 10 + 10)} clave={p => p.id} columnas={[
         { titulo: 'Persona', contenido: p => <><strong>{nombreVisible(p.nombre)}</strong><small>{p.funciones || 'Sin función registrada'}</small>{!p.personaActiva && <small>Identidad inactiva</small>}</> },
-        { titulo: 'Vínculo', contenido: p => <>{p.fechaInicio} — {p.fechaFin ?? 'Sin cierre'}<small className={p.activo ? 'ct-texto-exito' : undefined}>{p.activo ? 'Vigente' : 'Cerrado'}</small></> },
+        { titulo: 'Vínculo', contenido: p => <>{periodoBolivia(p.fechaInicio, p.fechaFin)}<small className={p.activo ? 'ct-texto-exito' : undefined}>{p.activo ? 'Vigente' : 'Cerrado'}</small></> },
         { titulo: 'Cuenta y acceso', contenido: p => <EstadoAcceso fila={p} /> },
         ...(puede || accesos ? [{ titulo: 'Acciones', contenido: accionesFila }] : []),
       ]} />}
@@ -230,7 +230,7 @@ function GestionarVinculo({ fila, datos, periodo, cerrar, exito }: { fila: FilaP
   async function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (ocupado) return;
     const f = new FormData(e.currentTarget), fin = String(f.get('fin')), motivo = String(f.get('motivo') ?? '').trim(), err: Record<string, string> = {};
-    if (!fin || fin < fila.fechaInicio || fin > datos.contexto.fechaFin) err.fin = `Debe estar entre ${fila.fechaInicio} y ${datos.contexto.fechaFin}.`;
+    if (!fin || fin < fila.fechaInicio || fin > datos.contexto.fechaFin) err.fin = `Debe estar entre ${fechaBolivia(fila.fechaInicio)} y ${fechaBolivia(datos.contexto.fechaFin)}.`;
     if (!motivo) err.motivo = 'Indique el motivo del cambio.';
     setErrores(err); if (Object.keys(err).length) return;
     const nueva = { fechaFin: fin, activo: f.has('activo'), motivo };
@@ -242,7 +242,7 @@ function GestionarVinculo({ fila, datos, periodo, cerrar, exito }: { fila: FilaP
   }
   return <DialogoConfirmacion titulo="Gestionar vínculo" ocupado={ocupado} alCancelar={cerrar}>
     {error && <Notificacion tipo="error">{error}</Notificacion>}
-    <p><strong>{nombreVisible(fila.nombre)}</strong> · {fila.funciones || 'Sin función registrada'}<br />Vínculo desde {fila.fechaInicio}</p>
+    <p><strong>{nombreVisible(fila.nombre)}</strong> · {fila.funciones || 'Sin función registrada'}<br />Vínculo desde {fechaBolivia(fila.fechaInicio)}</p>
     <form aria-label="Cambio de vínculo" onSubmit={guardar} noValidate><fieldset disabled={ocupado}>
       <Campo etiqueta="Fin del vínculo" obligatorio ayuda="Para cambiar la función, cierre este vínculo e incorpore nuevamente a la persona.">
         <input type="date" name="fin" min={fila.fechaInicio} max={datos.contexto.fechaFin} defaultValue={fila.fechaFin ?? datos.contexto.fechaFin} aria-invalid={!!errores.fin} />

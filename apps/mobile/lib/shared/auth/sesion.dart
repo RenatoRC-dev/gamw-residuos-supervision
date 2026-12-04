@@ -100,8 +100,9 @@ class GestorSesion extends ChangeNotifier {
     );
     if (revision != _revision) return;
     final sesion = SesionUsuario.desde(d as Map<String, dynamic>);
-    if (!sesion.expiraEn.isAfter(_ahora().toUtc()))
+    if (!sesion.expiraEn.isAfter(_ahora().toUtc())) {
       throw const ErrorBackend(401);
+    }
     await _persistir(() => almacen.guardar(jsonEncode(sesion.datos)));
     if (revision == _revision) _activar(sesion);
   }
@@ -167,8 +168,9 @@ class GestorSesion extends ChangeNotifier {
     Object? cuerpo,
   }) async {
     final sesion = await vigente();
-    if (sesion.cambioContrasenaRequerido && !ruta.startsWith('autenticacion/'))
+    if (sesion.cambioContrasenaRequerido && !ruta.startsWith('autenticacion/')) {
       throw const ErrorBackend(403);
+    }
     try {
       return await api.solicitar(
         metodo,

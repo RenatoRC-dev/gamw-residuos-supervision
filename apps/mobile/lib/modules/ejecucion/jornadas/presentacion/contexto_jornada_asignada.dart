@@ -15,6 +15,7 @@ class ContextoJornadaAsignada extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colectiva = _mapa(jornada['jornadaColectiva']);
     final datos = _mapa(jornada['contextoOperativo']);
     final periodo = _mapa(datos['periodo']);
     final ruta = _mapa(datos['ruta']);
@@ -27,6 +28,7 @@ class ContextoJornadaAsignada extends StatelessWidget {
       ),
       childrenPadding: const EdgeInsets.only(bottom: 12),
       children: [
+        if (colectiva.isNotEmpty) Text('Jornada colectiva: ${_texto(colectiva['codigo'])} · ${_texto(colectiva['nombre'])}'),
         if (datos.isEmpty)
           const Text(
             'Contexto operativo no disponible en esta copia. '

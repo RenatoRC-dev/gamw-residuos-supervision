@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useSesionActual } from '../../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { jornadasEmpresaApi, ErrorReprogramacion, type PlanEmpresa, type PeriodoPlan, type VersionPlan, type RecursosPlan } from '../api/jornadasEmpresa';
+import { fechaBolivia, fechaHoraBolivia, periodoBolivia } from '../../../../shared/ui/fecha';
+import { EncabezadoPagina } from '../../../../shared/ui/Institucional';
 
 export function PaginaReprogramacionEmpresa() {
   const { sesion, cerrar } = useSesionActual();
-  return <main><Link to="/">Inicio</Link><h1>Programación, recursos y reprogramación por periodo autorizado</h1>
-    <p>Solo periodos expresamente autorizados. No se trasladan INICIO, FIN, GPS, incidencias ni asignaciones a otra jornada.</p>
+  return <main className="pagina pagina-amplia">
+    <EncabezadoPagina seccion="Mi empresa" titulo="Programación, recursos y reprogramación por periodo autorizado" descripcion="Solo períodos autorizados. Reprogramar no traslada INICIO, FIN, GPS, incidencias ni asignaciones." />
     {sesion ? <Seleccion key={sesion.tokenAcceso} token={sesion.tokenAcceso} vencer={cerrar} /> : <Link to="/acceso">Inicie sesión.</Link>}
   </main>;
 }
@@ -20,16 +22,21 @@ function Seleccion({ token, vencer }: { token: string; vencer: (s?: string) => v
       .finally(() => { if (!a.signal.aborted) setCargando(false); });
     return () => a.abort();
   }, [token, desde, revision, vencer]);
-  return <><p role="alert">{error}</p>{cargando && <p role="status">Cargando jornadas del alcance autorizado…</p>}
+  const [busqueda, setBusqueda] = useSearchParams();
+  const periodoFiltro = busqueda.get('periodo') ?? '';
+  const porPeriodo = periodoFiltro ? lista.filter(j => j.periodoServicioId === periodoFiltro) : lista;
+  return <div className="ct-maestro" data-detalle={id ? 'abierto' : undefined}><div><p role="alert">{error}</p>{cargando && <p role="status">Cargando jornadas del alcance autorizado…</p>}
     {!cargando && !lista.length && <p>Sin jornadas disponibles en esta página.</p>}
-    <button disabled={cargando} onClick={() => setRevision(n => n + 1)}>Actualizar jornadas</button>
+    <button className="boton boton-secundario" disabled={cargando} onClick={() => setRevision(n => n + 1)}>Actualizar jornadas</button>
     <Programar token={token} vencer={vencer} creado={j => { setId(j.id);setRevision(n => n + 1); }} />
+    {periodoFiltro && <p role="status" className="ct-chip">Período seleccionado en el panel · {porPeriodo.length} de {lista.length} jornadas
+      <button type="button" className="boton-enlace" onClick={() => setBusqueda(p => { const n = new URLSearchParams(p); n.delete('periodo'); return n; })}>Quitar filtro</button></p>}
     <label>Jornada<select value={id} onChange={e => setId(e.target.value)}><option value="">Seleccione</option>
-      {id && !lista.some(j => j.id === id) && <option value={id}>{id}</option>}
-      {lista.map(j => <option key={j.id} value={j.id}>{j.inicioProgramado} · {j.empresa} · {j.ruta} v{j.numeroVersion} · {j.vigente ? 'vigente' : 'antecedente'}</option>)}</select></label>
+      {id && !lista.some(j => j.id === id) && <option value={id}>Jornada seleccionada</option>}
+      {porPeriodo.map(j => <option key={j.id} value={j.id}>{fechaHoraBolivia(j.inicioProgramado)} · {j.empresa} · {j.ruta} v{j.numeroVersion} · {j.vigente ? 'vigente' : 'antecedente'}</option>)}</select></label>
     <button disabled={desde === 0 || cargando} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button>
-    <button disabled={siguiente === null || cargando} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button>
-    {id && <Detalle key={`${token}:${id}`} token={token} id={id} vencer={vencer} seleccionar={setId} refrescar={() => setRevision(n => n + 1)} />}</>;
+    <button disabled={siguiente === null || cargando} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button></div>
+    {id && <Detalle key={`${token}:${id}`} token={token} id={id} vencer={vencer} seleccionar={setId} refrescar={() => setRevision(n => n + 1)} />}</div>;
 }
 function Detalle({ token, id, vencer, seleccionar, refrescar }: { token: string; id: string; vencer: (s?: string) => void; seleccionar: (id: string) => void; refrescar: () => void }) {
   const [plan, setPlan] = useState<PlanEmpresa | null>(null), [error, setError] = useState(''), [ocupado, setOcupado] = useState(false), [revision, setRevision] = useState(0);
@@ -59,18 +66,19 @@ function Detalle({ token, id, vencer, seleccionar, refrescar }: { token: string;
     } catch (e) { if (!viva.current.signal.aborted) { fallo(e); if (e instanceof ErrorReprogramacion && e.estado === 400) throw e; } return false; }
     finally { if (!viva.current.signal.aborted) setOcupado(false); }
   }
-  return <section><p role="alert">{error}</p>{sucesora && <p role="status">Sucesora registrada: {sucesora}. <button onClick={() => seleccionar(sucesora)}>Consultar nueva jornada</button></p>}
+  return <section className="ct-detalle-panel ct-detalle-simple" aria-label="Jornada seleccionada"><p role="alert">{error}</p>{sucesora && <p role="status" data-sucesora={sucesora}>Sucesora registrada. <button onClick={() => seleccionar(sucesora)}>Consultar nueva jornada</button></p>}
     <button disabled={ocupado} onClick={() => { setError(''); setRevision(n => n + 1); }}>Consultar estado actual</button>
     {!plan ? <p>Contexto no disponible o cargando.</p> : <>
-      <h2>Programación histórica {plan.id}</h2><p>{plan.empresa} · periodo {plan.periodoServicioId}</p>
-      <p>{plan.inicioProgramado} — {plan.finProgramado ?? 'Sin fin programado'} · {plan.vigente ? 'Vigente' : 'Antecedente conservado'}</p>
-      <p>Ruta {plan.ruta} · versión histórica {plan.numeroVersion} ({plan.rutaVersionId})</p>
+      <h2 data-jornada={plan.id}>Jornada {plan.ruta} v{plan.numeroVersion}</h2><p>{plan.empresa}</p>
+      <p>{fechaHoraBolivia(plan.inicioProgramado)} – {plan.finProgramado ? fechaHoraBolivia(plan.finProgramado) : 'sin fin programado'} · <span className={`ct-chip ${plan.vigente ? 'ok' : ''}`}>{plan.vigente ? 'Vigente' : 'Antecedente conservado'}</span></p>
+      <p data-ruta-version={plan.rutaVersionId}>Ruta {plan.ruta} · versión histórica {plan.numeroVersion}</p>
       <p>Motivo de origen: {plan.motivo ?? 'Programación inicial'}</p><p>{plan.limitacion}</p>
-      {plan.antecedenteId && <button onClick={() => seleccionar(plan.antecedenteId!)}>Consultar antecedente {plan.antecedenteId}</button>}
-      {plan.sucesoraId && <button onClick={() => seleccionar(plan.sucesoraId!)}>Consultar sucesora {plan.sucesoraId}</button>}
+      <div className="ct-acciones-detalle">
+      {plan.antecedenteId && <button data-antecedente={plan.antecedenteId} onClick={() => seleccionar(plan.antecedenteId!)}>Consultar antecedente</button>}
+      {plan.sucesoraId && <button data-sucesora={plan.sucesoraId} onClick={() => seleccionar(plan.sucesoraId!)}>Consultar sucesora</button>}</div>
       <h3>Asignaciones conservadas</h3>{!plan.asignaciones.length && <p>Sin asignaciones; reprogramar no asigna recursos automáticamente.</p>}
       <p>Disponibilidad técnica de recursos: {plan.estadoAsignacion}. Una sucesora sin asignación no es ejecutable ni recibe evidencia del antecedente.</p>
-      {plan.asignaciones.map(a => <p key={a.id}>{a.placa} · {a.responsable} · asignación {a.id}: {a.vigenteDesde} — {a.vigenteHasta ?? 'Abierta'}</p>)}
+      {plan.asignaciones.map(a => <p key={a.id} data-asignacion={a.id}>{a.placa} · {a.responsable} · {fechaHoraBolivia(a.vigenteDesde)} – {a.vigenteHasta ? fechaHoraBolivia(a.vigenteHasta) : 'abierta'}</p>)}
       {plan.puedeAsignar && <AsignarRecursos key={`${id}:${plan.estadoAsignacion}`} token={token} plan={plan} vencer={vencer} confirmado={p => { setPlan(p);refrescar(); }} />}
       {plan.puedeReprogramar ? <Formulario plan={plan} ocupado={ocupado} enviar={enviar} /> : <p>Reprogramación no habilitada para este antecedente. No se altera ni se reasigna su evidencia.</p>}
     </>}
@@ -88,8 +96,8 @@ function Programar({ token, vencer, creado }: { token: string; vencer: (s?: stri
     finally{if(!vida.current.signal.aborted)setOcupado(false);}}
   return <section><h2>Programar dentro de un periodo concedido</h2><p role="alert">{error}</p>
     {!periodos.some(p=>p.puedeProgramar)&&<p>Sin concesión explícita JORNADA_PROGRAMAR; puede consultar los contextos que tenga autorizados.</p>}
-    <label>Periodo<select value={periodo} disabled={ocupado||!!pendiente} onChange={e=>setPeriodo(e.target.value)}><option value="">Seleccione</option>{periodos.filter(p=>p.puedeProgramar).map(p=><option key={p.id} value={p.id}>{p.empresa} · {p.fechaInicio} — {p.fechaFin} · {p.id}</option>)}</select></label>
-    {periodo&&<form onSubmit={guardar}><fieldset disabled={ocupado||!!pendiente}><label>Versión de referencia<select required name="version" defaultValue=""><option value="">Seleccione</option>{versiones.map(v=><option key={v.id} value={v.id}>{v.ruta} v{v.numeroVersion} · {v.vigenteDesde} — {v.vigenteHasta??'Vigencia abierta'}</option>)}</select></label>
+    <label>Periodo<select value={periodo} disabled={ocupado||!!pendiente} onChange={e=>setPeriodo(e.target.value)}><option value="">Seleccione</option>{periodos.filter(p=>p.puedeProgramar).map(p=><option key={p.id} value={p.id}>{p.empresa} · {periodoBolivia(p.fechaInicio, p.fechaFin)}</option>)}</select></label>
+    {periodo&&<form onSubmit={guardar}><fieldset disabled={ocupado||!!pendiente}><label>Versión de referencia<select required name="version" defaultValue=""><option value="">Seleccione</option>{versiones.map(v=><option key={v.id} value={v.id}>{v.ruta} v{v.numeroVersion} · desde {fechaBolivia(v.vigenteDesde)}{v.vigenteHasta?` hasta ${fechaBolivia(v.vigenteHasta)}`:' · vigente'}</option>)}</select></label>
       <label>Inicio (Bolivia UTC−04:00)<input required name="inicio" type="datetime-local" step="1"/></label><label>Fin opcional<input name="fin" type="datetime-local" step="1"/></label></fieldset>
       <button disabled={ocupado}>{pendiente?'Reintentar misma programación':'Crear programación sin copiar recursos'}</button></form>}
   </section>;

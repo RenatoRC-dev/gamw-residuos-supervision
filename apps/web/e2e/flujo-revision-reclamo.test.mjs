@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { seleccionarReferencia } from './interfaz.mjs';
 
 // Únicamente vía RevisionReclamosNavegadorIT. CU-27 (A3): revisión municipal de un reclamo institucional por la interfaz real con JWT:
 // observaciones fácticas sin resultado oficial (catálogo pendiente), vínculos justificados con antecedentes existentes, rechazo de vínculos
@@ -29,29 +30,31 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
   const abrirReclamo = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Gestionar reclamos institucionales y puntos críticos' }).click();
-    // El nombre accesible del select incluye la opción elegida; se ubica por la opción del reclamo propio (primera página).
-    const selector = page.locator(`select:has(option[value="${d.reclamo}"])`);
-    try { await selector.waitFor({ state: 'attached', timeout: 20000 }); }
-    catch (e) {
-      const estado = await page.evaluate(() => ({ selects: [...document.querySelectorAll('select')].map(s => s.options.length),
-        alertas: [...document.querySelectorAll('[role=alert],[role=status]')].map(x => x.textContent) }));
-      console.log(`DIAG selector de reclamos: ${JSON.stringify(estado)}`);
-      throw e;
-    }
-    await selector.selectOption(d.reclamo);
-    await page.getByRole('heading', { name: `Reclamo ${d.reclamo}`, exact: true }).waitFor();
+    // Selección buscable del reclamo (identidad exacta como valor de la opción).
+    await page.locator(`input[type=radio][value="${d.reclamo}"]`).waitFor({ state: 'attached', timeout: 20000 });
+    await seleccionarReferencia(page, 'Reclamo', d.reclamo);
+    await detalle().getByRole('heading', { name: 'Reclamo recibido', exact: true }).waitFor();
   };
+  const detalle = () => page.locator(`section[aria-label="Detalle del reclamo"][data-reclamo-id="${d.reclamo}"]`);
+  // Referencia documentada de un antecedente cuando la cuenta no puede listar ese tipo (el servidor valida existencia y permiso).
+  const referenciaAntecedente = async (f, tipo, id) => {
+    await f.locator('select[name=tipo]').selectOption(tipo);
+    const diagnostico = f.locator('summary', { hasText: 'Diagnóstico de la referencia' }).first().locator('xpath=..');
+    if ((await diagnostico.getAttribute('open')) === null) await diagnostico.locator('summary').first().click();
+    await diagnostico.getByLabel(tipo === 'JORNADA' ? 'Referencia de jornada' : 'Referencia del antecedente').fill(id);
+  };
+  const antecedente = (tipo, id) => detalle().locator(`p[data-tipo="${tipo}"][data-referencia="${id}"]`);
   const formulario = titulo => page.locator('form').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) });
   const diag = async (f, e) => {
     const estado = await f.evaluate(x => ({ botones: [...x.querySelectorAll('button')].map(b => [b.textContent, b.disabled]),
@@ -72,8 +75,9 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
     await ingresar(d.revisor);
     await abrirReclamo();
     // Procedencia original visible y sin validación.
-    await page.getByText(`Canal Teléfono institucional (declarado) · recepción ${d.recibidoEn}`, { exact: false }).waitFor();
-    await page.getByText(`registrante ${d.registradorId}`, { exact: false }).waitFor();
+    await detalle().locator('dd', { hasText: 'Teléfono institucional (declarado)' }).waitFor();
+    assert.equal(Date.parse(await detalle().getAttribute('data-recibido')), Date.parse(d.recibidoEn), 'Recepción original conservada.');
+    assert.equal(await detalle().getAttribute('data-registrante'), d.registradorId, 'Registrante conservado.');
     await page.getByText('Sin validación municipal registrada; consulte las valoraciones disponibles.').waitFor();
     // Catálogo vacío: solo observación, sin resultados inventados.
     const revision = formulario('Agregar revisión humana');
@@ -88,7 +92,7 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
     await revision.getByRole('button', { name: 'Reintentar misma solicitud' }).waitFor();
     await enviar(revision);
     await page.locator('article').filter({ hasText: `Observación sin decisión de catálogo · Contrastado con la ruta; falta horario ${d.marca} 1` }).waitFor();
-    await page.locator('article').filter({ hasText: `Autor ${d.revisorId}` }).first().waitFor();
+    await page.locator(`article[data-autor="${d.revisorId}"]`).first().waitFor();
     assert.equal(revisiones.length, 2, 'Un envío fallido y un reintento.');
     assert.ok(solicitud(revisiones[0]) && solicitud(revisiones[0]) === solicitud(revisiones[1]), 'El reintento reenvía la misma solicitud.');
     assert.equal(await page.locator('article').filter({ hasText: 'Observación sin decisión de catálogo' }).count(), 1, 'Una sola revisión registrada.');
@@ -107,15 +111,14 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
 
     // ---- Vínculos: jornada justificada; interjornada rechazada y corregible; inexistente; inspección de la misma jornada ----
     const vinculo = formulario('Vincular antecedente comprobable');
-    const antecedente = texto => page.locator('section section p').filter({ hasText: texto });
-    await vinculo.locator('select[name=tipo]').selectOption('JORNADA');
-    await llenar(vinculo, 'UUID existente', d.jornada1);
+    await referenciaAntecedente(vinculo, 'JORNADA', d.jornada1);
     await llenar(vinculo, 'Fundamento de la relación', `Lugar y horario coinciden con la jornada ${d.marca}`);
     await enviar(vinculo);
-    await antecedente(`JORNADA · ${d.jornada1} · Lugar y horario coinciden con la jornada ${d.marca} · actor ${d.revisorId}`).waitFor();
+    const jornada1 = antecedente('JORNADA', d.jornada1).filter({ hasText: `Lugar y horario coinciden con la jornada ${d.marca}` });
+    await jornada1.waitFor();
+    assert.equal(await jornada1.getAttribute('data-actor'), d.revisorId, 'Actor del vínculo.');
 
-    await vinculo.locator('select[name=tipo]').selectOption('JORNADA');
-    await llenar(vinculo, 'UUID existente', d.jornada2);
+    await referenciaAntecedente(vinculo, 'JORNADA', d.jornada2);
     await llenar(vinculo, 'Fundamento de la relación', 'Jornada distinta sin política interjornada');
     const conflicto = page.waitForResponse(r => r.url().endsWith(`/${d.reclamo}/relaciones`) && r.request().method() === 'POST');
     await enviar(vinculo);
@@ -123,21 +126,21 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
     await mensaje('Referencia incompatible, registro repetido');
     await vinculo.getByText('Rechazada por conflicto con el historial; no se registró.', { exact: false }).waitFor();
     assert.equal(await vinculo.getByRole('button', { name: 'Reintentar misma solicitud' }).count(), 0, 'Un rechazo definitivo no fija la solicitud para reintento.');
-    assert.equal(await antecedente(d.jornada2).count(), 0, 'El vínculo rechazado no se muestra.');
+    assert.equal(await antecedente('JORNADA', d.jornada2).count(), 0, 'El vínculo rechazado no se muestra.');
 
     // Tras un rechazo definitivo (409) el formulario debe permitir corregir los datos.
-    await vinculo.locator('select[name=tipo]').selectOption('INSPECCION', { timeout: 15000 }).catch(e => diag(vinculo, e));
-    await llenar(vinculo, 'UUID existente', '00000000-0000-4000-8000-0000000000aa');
+    await referenciaAntecedente(vinculo, 'INSPECCION', '00000000-0000-4000-8000-0000000000aa').catch(e => diag(vinculo, e));
     await llenar(vinculo, 'Fundamento de la relación', 'Inspección inexistente');
     await enviar(vinculo);
     await vinculo.getByText('Revise los campos. La solicitud inválida no se confirma.').waitFor();
-    await llenar(vinculo, 'UUID existente', d.inspeccion);
+    await referenciaAntecedente(vinculo, 'INSPECCION', d.inspeccion);
     await llenar(vinculo, 'Fundamento de la relación', `La inspección verificó el mismo tramo ${d.marca}`);
     await enviar(vinculo);
-    await antecedente(`INSPECCION · ${d.inspeccion} · La inspección verificó el mismo tramo ${d.marca}`).waitFor();
+    await antecedente('INSPECCION', d.inspeccion).filter({ hasText: `La inspección verificó el mismo tramo ${d.marca}` }).waitFor();
     assert.equal(relaciones.length, 4);
     // La jornada original del reclamo no se reescribe por los vínculos.
-    await page.getByText('jornada original No identificada', { exact: false }).waitFor();
+    assert.equal(await detalle().getAttribute('data-jornada-id'), null, 'Sin jornada original.');
+    await detalle().getByText('No identificada', { exact: true }).waitFor();
     await page.getByText('Sin validación municipal registrada; consulte las valoraciones disponibles.').waitFor();
     await salir();
 
@@ -146,8 +149,10 @@ test('CU-27: A3 revisa y vincula un reclamo en el navegador; el lector consulta 
     await abrirReclamo();
     await page.locator('article').filter({ hasText: `${d.marca} 1` }).waitFor();
     await page.locator('article').filter({ hasText: `${d.marca} 2` }).waitFor();
-    await antecedente(`JORNADA · ${d.jornada1}`).waitFor();
-    await antecedente(`INSPECCION · ${d.inspeccion}`).waitFor();
+    await antecedente('JORNADA', d.jornada1).waitFor();
+    await antecedente('INSPECCION', d.inspeccion).waitFor();
+    const visible = await detalle().innerText();
+    assert.ok(![d.jornada1, d.inspeccion, d.revisorId, d.registradorId].some(x => visible.includes(x)), 'Identidades solo en atributos.');
     assert.equal(await page.getByRole('heading', { name: 'Agregar revisión humana' }).count(), 0);
     assert.equal(await page.getByRole('heading', { name: 'Vincular antecedente comprobable' }).count(), 0);
     const alertas = (await page.locator('[role=alert]').allTextContents()).filter(t => t.trim());

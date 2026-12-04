@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../modules/ejecucion/jornadas/presentacion/panel_ejecucion_tecnica.dart';
 import '../modules/ejecucion/jornadas/presentacion/pagina_operacion.dart';
+import 'tema_civitraza.dart';
 
 class GamwApp extends StatelessWidget {
   const GamwApp({super.key});
@@ -10,33 +11,12 @@ class GamwApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'CiviTraza',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF075640),
-          primary: const Color(0xFF075640),
-          secondary: const Color(0xFF0D7965),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF5F8F7),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-          filled: true,
-          fillColor: Colors.white,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
-            ),
-          ),
-        ),
-      ),
+      theme: temaCiviTraza(),
       home: Scaffold(
         appBar: AppBar(title: const Text('CiviTraza · Mi jornada')),
         body: SafeArea(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

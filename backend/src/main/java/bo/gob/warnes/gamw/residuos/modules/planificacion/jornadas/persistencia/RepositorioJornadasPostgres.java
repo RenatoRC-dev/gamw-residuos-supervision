@@ -19,6 +19,14 @@ public class RepositorioJornadasPostgres implements RepositorioJornadas {
                 """,j.id(),j.periodoServicioId(),j.rutaVersionId(),Timestamp.from(j.inicioProgramado()),tiempo(j.finProgramado()),j.jornadaAntecedenteId(),
                 j.motivoReprogramacion(),j.vigente(),Timestamp.from(j.creadoEn()),Timestamp.from(j.actualizadoEn()));
     }
+    @Override
+    public void insertarEnColectiva(Jornada j,UUID colectiva) {
+        jdbc.update("""
+                INSERT INTO jornada(id,periodo_servicio_id,ruta_version_id,inicio_programado,fin_programado,jornada_antecedente_id,motivo_reprogramacion,vigente,creado_en,actualizado_en,jornada_colectiva_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,j.id(),j.periodoServicioId(),j.rutaVersionId(),Timestamp.from(j.inicioProgramado()),tiempo(j.finProgramado()),j.jornadaAntecedenteId(),
+                j.motivoReprogramacion(),j.vigente(),Timestamp.from(j.creadoEn()),Timestamp.from(j.actualizadoEn()),colectiva);
+    }
     public Optional<Jornada> buscar(UUID id,boolean bloquear) {
         return jdbc.query("SELECT * FROM jornada WHERE id=?" + (bloquear ? " FOR UPDATE" : ""),this::leerJornada,id).stream().findFirst();
     }

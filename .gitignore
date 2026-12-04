@@ -51,11 +51,15 @@ Desktop.ini
 **/key.properties
 
 # Local logs / database / temporary artifacts
+# .local/ = estado de ejecución QA/DEMO (secretos generados, SQL generado, accesos, PID, logs, respaldos, evidencias).
+# Las fuentes reutilizables viven versionadas en scripts/.
 *.log
 logs/
 .local/
 *.pid
+*.lock.pid
 *.tmp
+*.tmp.*
 *.bak
 *.dump
 *.backup
@@ -63,4 +67,31 @@ logs/
 *.sqlite
 *.sqlite3
 pgdata/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Build artifacts and packaged evidence (reproducible from source; never versioned)
+*.apk
+*.aab
+*.jar
+!**/.mvn/wrapper/maven-wrapper.jar
+*.zip
+*.clixml
+/backend/dev/
+
+# Local agent/runtime folders and historical local reports (not part of the product)
+.opencode-local/
+/CIVITRAZA_CAPITULO_9_PRUEBAS/
+/AUDITORIA_*.md
+/INFORME_AUDITORIA_*.md
+/PROMPT_*.txt
+/LEEME.md
+# .codex-local: solo se versionan CURRENT_SLICE.md, TRACEABILITY.md, DOMAIN.md y ARCHITECTURE.md.
+.codex-local/*
+!.codex-local/CURRENT_SLICE.md
+!.codex-local/TRACEABILITY.md
+!.codex-local/DOMAIN.md
+!.codex-local/ARCHITECTURE.md
 

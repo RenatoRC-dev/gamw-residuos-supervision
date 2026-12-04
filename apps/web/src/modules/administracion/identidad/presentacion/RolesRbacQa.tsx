@@ -42,7 +42,8 @@ export function RolesRbacQa({ token, opciones, actualizado, cuentasPorRol, catal
         <p className="ct-perfil-alcance">{ALCANCES[r.alcance]??'Municipal'}</p>
         {areas.length>0?<ul className="ct-perfil-areas" aria-label="Módulos">{areas.map(a=><li key={a}>{a}</li>)}</ul>:<p className="ct-nota">El acceso depende de las jornadas asignadas en la aplicación móvil.</p>}
         {permisos.length>0&&<p className="ct-perfil-principales">{permisos.slice(0,3).map(p=>describirPermiso(p).nombre).join(' · ')}{permisos.length>3&&` · y ${permisos.length-3} más`}</p>}
-        <footer className="ct-perfil-pie"><span><strong>{permisos.length}</strong> permisos · <strong>{cuentas}</strong> {cuentas===1?'cuenta':'cuentas'}</span>
+        {permisos.length===0&&r.alcance==='ASIGNACION'&&<p className="ct-perfil-principales">Aplicación móvil · jornadas asignadas · vehículo y ruta · inicio/fin · GPS · incidencias</p>}
+        <footer className="ct-perfil-pie"><span>{permisos.length===0&&r.alcance==='ASIGNACION'?<strong>Operación móvil</strong>:<><strong>{permisos.length}</strong> permisos</>} · <strong>{cuentas}</strong> {cuentas===1?'cuenta':'cuentas'}</span>
           <span className="ct-perfil-acciones">{permisos.length>0&&<button type="button" className="boton boton-texto" onClick={()=>setViendo(r)}>Ver permisos</button>}{editable(r)&&<button type="button" className="boton boton-secundario boton-compacto" onClick={()=>abrir(r)}>Editar perfil</button>}</span></footer>
       </article>;})}</div>}
     {viendo&&<PanelPermisos titulo={nombrePerfil(viendo)} subtitulo={`${new Set(viendo.permisos).size} permisos · ${ALCANCES[viendo.alcance]??'Municipal'}`} permisos={[...new Set(viendo.permisos)].map(permiso=>({permiso,periodoServicioId:null,incluyeHistorico:false}))} etiquetaAmbito={()=>'Municipal'} alCerrar={()=>setViendo(null)}/>}

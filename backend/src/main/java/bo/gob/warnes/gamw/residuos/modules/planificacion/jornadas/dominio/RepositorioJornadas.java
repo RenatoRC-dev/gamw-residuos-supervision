@@ -7,6 +7,8 @@ import java.util.UUID;
 
 public interface RepositorioJornadas {
     void insertar(Jornada jornada);
+    /** CR-JOR-01: la pertenencia a una jornada colectiva se fija al insertar (la programación histórica no admite UPDATE). */
+    default void insertarEnColectiva(Jornada jornada,UUID jornadaColectivaId) { throw new UnsupportedOperationException("Repositorio sin soporte de jornada colectiva."); }
     Optional<Jornada> buscar(UUID id,boolean bloquear);
     List<Jornada> listar();
     List<JornadaAsignada> asignadasAPersona(UUID personaId);

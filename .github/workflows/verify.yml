@@ -148,7 +148,8 @@ jobs:
         run: npm run build
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.35.4'
+          # Línea base verificada del RC V30 (flutter test 63/63 y APK debug): Flutter 3.41.8 estable.
+          flutter-version: '3.41.8'
           channel: stable
           cache: true
       - name: Mobile dependencies

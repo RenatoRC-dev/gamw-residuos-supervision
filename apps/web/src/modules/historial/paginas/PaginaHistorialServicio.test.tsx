@@ -54,8 +54,9 @@ it('rotula nombre actual del maestro frente a identidad histórica y distingue s
   expect(screen.getByText('Acceso no permitido (se desconoce si existen)')).toBeInTheDocument();
   expect(screen.getByText(/^Sin registros/)).toBeInTheDocument();
   expect(screen.getByText(/no registra asignaciones/)).toBeInTheDocument();
-  // Volver conserva los resultados y los filtros sin repetir la consulta.
-  fireEvent.click(screen.getByRole('button', { name: /Volver a resultados/ }));
+  // El detalle se abre junto a los resultados; cerrarlo conserva resultados y filtros sin repetir la consulta.
+  expect(screen.getByText('Empresa sintética', { selector: 'td' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar detalle' }));
   expect(await screen.findByText('Empresa sintética')).toBeInTheDocument();
   expect(apiHistorialServicio.buscar).toHaveBeenCalledTimes(1);
 });

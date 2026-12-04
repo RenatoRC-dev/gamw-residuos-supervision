@@ -126,6 +126,8 @@ class AprovisionamientoCuentasIT extends RbacQaIT {
   api(sesion.get("tokenAcceso").asText(),"GET","/api/autenticacion/capacidades",null,200);
   api(jwtAdmin,"GET","/api/autenticacion/capacidades",null,200); // token previo a V26 (sin versión) sigue válido
   assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/autenticacion/cierre").header("Authorization","Bearer "+jwtAdmin)).andReturn().getResponse().getStatus()).isEqualTo(204);
-  api(jwtAdmin,"GET","/api/autenticacion/capacidades",null,200); // cierre de sesión ordinaria no revoca otras sesiones
+  // HAL-01 (V30): el cierre revoca el token que lo solicita; las otras sesiones de la cuenta siguen vigentes.
+  api(jwtAdmin,"GET","/api/autenticacion/capacidades",null,401);
+  api(sesion.get("tokenAcceso").asText(),"GET","/api/autenticacion/capacidades",null,200);
  }
 }

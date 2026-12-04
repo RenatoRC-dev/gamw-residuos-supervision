@@ -1,6 +1,6 @@
 # Matriz de cobertura de los 31 CU — auditoría funcional (baseline `6db0d1e`; actualizada en `c1f0ce3` [CU-22] y en el corte CU-20)
 
-> Conteo vigente tras los cortes CU-22, CU-20, CU-26, CU-11/12 (§13), CU-24 (§14) y F1 CU-04/05 (§23). **IMPLEMENTED 8 (01, 04, 05, 11, 12, 22, 24, 29) · PARTIAL 19 · INSTITUTIONALLY BLOCKED 3 · NOT IMPLEMENTED 1.** «IMPLEMENTED» = verificación técnica automatizada, NO aceptación institucional del GAMW. CU-26 y CU-20 permanecen PARTIAL (solo subconjuntos verificados, §11-12). Conteos anteriores (históricos, ya no vigentes): 5/22/3/1 tras CU-11/12 y **3/24/3/1** antes de ellos. CU-20 permanece PARTIAL: solo está verificado el subconjunto *sin fotografías* (ver §11); no es aceptación del CU completo.
+> Conteo vigente RC V30 (04/12/2026): **IMPLEMENTED 10 · PARTIAL 18 · INSTITUTIONALLY BLOCKED 3 · NOT IMPLEMENTED 0**. Detalle en §2 y cierre RC al final. IMPLEMENTED significa verificación técnica automatizada, no aceptación institucional; ningún CU está aceptado por GAMW.
 
 **Naturaleza:** nació como auditoría de solo lectura; las secciones §10 en adelante registran cortes posteriores con implementación y pruebas. Evidencia = rutas de archivos del repositorio y resultados ya ejecutados en esta campaña.
 **Distinción obligatoria:** *verificación técnica automatizada* ≠ *aceptación institucional*. Ningún CU está aceptado por el GAMW.
@@ -699,3 +699,45 @@ Sin cambio del conteo global de los 31 CU ni aceptación institucional. Administ
 Verificado en este corte: AprovisionamientoCuentasIT 11/11, RbacQaEjecucionNoPropietariaIT 6/6 y ContextoMisJornadasIT 4/4; última selección frontend 40/40 en 11 archivos, TypeScript/build aprobados. Flutter auth/GPS/app: 42 casos cubiertos con reejecución focalizada del doble de cierre corregido; primer acceso final 2/2. Analyze: 24 informativos, 0 errores/advertencias, salida 1. HTTP de siete cuentas QA: permitidos/denegados e aislamiento de empresas; geometrías de catorce contextos propios. Persistencia: 55 tablas idénticas, Flyway V26, servicios vivos.
 
 No se reejecutan los E2E completos ni se generan capturas/auditoría visual automática; visual web, accesibilidad formal y dispositivo físico quedan para QA manual. Se conservan políticas pendientes y bloqueos CU-08/09/21/23/25/27/28/30/31 que correspondan; la aprobación PO no es aprobación GAMW. Ver estándar UI/UX y runbook existentes para alcance y acceso manual.
+
+## 42. Estabilización E2E web — 2026-12-04
+
+E2E de navegador aislados adaptados a la UI vigente (sin debilitar aserciones; identidades por atributos de datos) y nueva aceptación MapaDiaNavegadorIT. Defectos corregidos: fuente del reporte (CU-30), relación de inspecciones y referencia documentada (CU-27/28), fechas del personal (CU-07), aviso del mapa (CU-10). Conteo sin cambio (10/18/3/0). Resultado exacto de la regresión en CURRENT_SLICE.
+
+## 41. Cierre del producto web — 2026-12-03
+
+Panel de contexto único (responsable de la asignación histórica, versión de ruta, evidencia GPS) en mapa del día, posiciones, trayectorias, tableros y monitoreo de empresa; métricas navegables con filtros conservados; encabezados y directorios homogéneos en módulos restantes. Sin backend nuevo. Conteo sin cambio (10/18/3/0). Evidencia en CURRENT_SLICE.
+
+## 40. Cierre de calidad GIS / fiscalización / correctivas — 2026-12-03
+
+CU-15/16 (panel de contexto, marcadores de camión), CU-20/21 (directorio y expediente con línea de tiempo de eventos registrados), CU-14/22/23 (directorio y línea de tiempo correctiva, incidencias no georreferenciadas), CU-30 (métricas navegables). MapaDiaIT 3/3, no propietario 3/3, Vitest 124/124. Conteo sin cambio.
+
+## 39. Mapa operativo del día — 2026-12-03
+
+CU-15/16/17 siguen PARTIAL: se añade la consulta multijornada por fecha (versión histórica, capas, intervalos sin muestras como dato técnico). MapaDiaIT 3/3 y no propietario 3/3. Conteo sin cambio (10/18/3/0).
+
+## 38. SIG, tableros y entorno DEMO — 2026-12-03
+
+Conteo sin cambio: **10 IMPLEMENTED (técnico) · 18 PARTIAL · 3 INSTITUTIONALLY BLOCKED · 0 NOT IMPLEMENTED**. Avances técnicos: cartografía configurable y espacios mapa-primero (CU-09/10/15–19/28); tabla operativa por jornada con permiso por fuente (CU-30, descriptiva); V27 consulta GPS empresarial por período (CU-15/16 A4, solo QA/DEMO, D1 pendiente); trazado por calles en el editor (CU-09, actor municipal sin cambio); entorno DEMO aislado con datos ficticios coherentes. Pruebas: IT TableroOperativo 3/3, ReportesServicio 6/6, RbacQa 6/6, PersonalEmpresaSupervisor 9/9, ConsultaSeguimientoGps 4/4, Aprovisionamiento 11/11; Vitest 124/124; TypeScript y build. No reejecutados: E2E de navegador completo (algunos textos cambiaron), Flutter (bloqueado por hooks), QA física.
+
+## CR-JOR-01 — evidencia complementaria (2026-12-04)
+Extensión de CU-11/12, RF-07/08: V29, padre colectivo y servicios con identidad intacta; transacción y conflictos de recursos/horarios. CU-13/14 conserva IDs, ejecución y sincronización, con contexto colectivo propio aditivo. CU-15/16/30: filtro GIS persistido, marcador único por vehículo, agregados separados. CU-20–24 siguen por servicio y decisión humana. No se agrupa legado por fecha.
+
+Pruebas: colectivo propietario 6, no propietario 6, contexto móvil 4; 30 navegador previos aprobados; nueva clase navegador hereda seis contratos y añade un flujo. Corrida ampliada 52/53, fallo de arranque HTTP del arnés corregido y reejecutado 1/1. Vitest 124/124 + 3/3; Flutter 48/48, analyze 27 info. V29 QA/DEMO y datos anteriores conservados (excepto revisión técnica de acceso DEMO). No modifica conteos globales de estados ni implica aceptación institucional/visual. CU-25/31 y catálogos/políticas pendientes. Contratos y transición en docs/requisitos/CR_JORNADA_COLECTIVA.md.
+
+Evidencia adicional CR-JOR-01, 2026-12-04: rollback tardío de persistencia 2/2 con propietario/no propietario; flujo colectivo final de navegador 1/1 y respuesta empresarial 1/1. Web focalizada final 4/4 y tsc/build; Flutter contexto 5/5, que añade un caso colectivo a la cobertura previa 48/48. No se repitió la regresión completa de 30 tras los ajustes focalizados. Se mantienen las aserciones de negocio y denegación.
+
+Verificación complementaria final CU-15/16 y V27 (04/12): 8/8 propietario/no propietario para contexto de la última asignación registrada, separación de tramos por asignación, responsable empresarial e historial/período/revocación. Tres flujos de navegador (mapa, monitoreo, colectiva) 3/3; alta web colectiva ampliada 1/1 con confirmación de dos servicios. Los conjuntos unitarios de mapas y el E2E de recuento global por fecha usan ejecuciones efímeras separadas para no mezclar fixtures; se mantienen conteos exactos. No se declara aprobación institucional ni una nueva corrida completa de todas las suites.
+
+
+## Incremento CU-30 y composición final — 2026-12-04
+CU-30 (RF-24) incorpora cinco informes descriptivos: colectiva, servicio/vehículo, fiscalización humana, incidencias/correctivas y consolidado. Preview/PDF/DOCX comparten modelo autorizado y filtros, sin almacenar documentos. DocumentosServicioIT y su variante no propietaria: 8/8; prueba unitaria multipágina valida cabeceras/páginas/última fila y DOCX reabierto/editado. Denegación a operador/sin base/revocación y fuentes no autorizadas comprobadas. Contextos desde CU-11/12/15/20/22, sin ampliar facultades. MapaDiaIT + no propietario 8/8; responsabilidad de trayectoria empresarial preserva alcance. Web 131/131 + tsc/build; Flutter 63/63 y APK debug. La aceptación PO y física permanece pendiente. No se modifica el conteo institucional 10 IMPLEMENTED técnico / 18 PARTIAL / 3 INSTITUTIONALLY BLOCKED.
+
+
+## RC V30 — cierre técnico y aceptación pendiente (04/12/2026)
+
+Conteo10/18/3/0sin cambios. CU01–03/13: seguridadV30 por token9/9 y compatibilidad APK18080 comprobadas; la otra sesión se conserva. CU20/29: único fallo pendiente del recorrido municipal era una espera del popover E2E, corregida sin debilitar aserciones;1/1con205referencias efímeras y selección entre480referencias DEMO. CU11/12/15–19: siete servicios, búsqueda, capas independientes, encuadre e identidad histórica revalidados. CU30/RF24:5plantillas/10exportaciones reales; resumen inicial legible, detalle preservado, colectiva7servicios y consolidado404; PDF/DOCX válidos/editables.
+
+Última corrida completa recuperada461:458aprobados/1fallo/2omitidos; el fallo ya está resuelto por reejecución focalizada. Resultados más recientes por clase99IT:479casos,477aprobados/2opt-in Android omitidos,0fallos/errores; no se presenta como otra corrida completa. UnitariosJava102/102; web131/131 y Flutter63/63 recuperados, sin repetir suites aprobadas. QA/DEMO misma implementaciónV30 y datos anteriores preservados.
+
+APKdebug final y servicioQA aislado paraqa_a5b/SYNTHETIC-QA-B en [protocolo Redmi15C](QA_FISICA_REDMI_15C_CU13_CU14.md). Sin evidencia física nueva ni cierreCU13. Bloqueos institucionales/D1, catálogos/resultados humanos, CU08/25/31 y métricas oficiales intactos. Ver [checklist RC](CHECKLIST_WEB_QA_LOCAL.md). Desarrollo detenido; candidato preparado para aceptación PO, CODE FREEZE pendiente de sus gates manuales.

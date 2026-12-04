@@ -99,21 +99,22 @@ function InicioInstitucional() {
     .map(a => ({ ...a, enlaces: a.enlaces.filter(e => ['permitido', 'sin-verificar'].includes(estadoDe(e.ruta))) }))
     .filter(a => a.enlaces.length > 0);
 
+  const mapa = estadoDe('/monitoreo/mapa-dia') === 'permitido';
   return <main className="pagina pagina-inicio">
     <AvisoDisponibilidad />
-    <header className="encabezado-pagina encabezado-inicio">
+    <header className="ct-encabezado">
       <div>
-        <p className="antetitulo">Caso de estudio · Gobierno Autónomo Municipal de Warnes</p>
+        <p className="antetitulo">Supervisión del servicio · GAMW</p>
         <h1>Panel principal</h1>
-        <p className="encabezado-descripcion">Sesión de <strong>{sesion!.nombreUsuario}</strong>, vigente hasta {fechaHoraBolivia(sesion!.expiraEn)} (hora de Bolivia).</p>
+        <p>Planificación, ejecución registrada y evidencia del servicio. Sesión de <strong>{sesion!.nombreUsuario}</strong> hasta {fechaHoraBolivia(sesion!.expiraEn)}.</p>
       </div>
-      <Link to="/acceso" className="boton boton-secundario boton-compacto"><Icono nombre="usuario" tamano={18} />Autenticarse en GAMW con otra cuenta</Link>
+      {mapa && <div className="ct-encabezado-acciones"><Link to="/monitoreo/mapa-dia" className="boton boton-primario"><Icono nombre="mapa" tamano={18} />Abrir mapa del día</Link></div>}
     </header>
 
     <ResumenOperativo />
-    <section aria-labelledby="titulo-areas">
+    <section aria-labelledby="titulo-areas" className="ct-seccion-atajos">
       <div className="titulo-con-estado">
-        <h2 id="titulo-areas" className="titulo-seccion">Sus áreas de trabajo</h2>
+        <h2 id="titulo-areas" className="titulo-seccion">Accesos rápidos</h2>
         {verificando && <span className="chip chip-neutro" role="status">Verificando accesos…</span>}
       </div>
       {disponibles.length === 0 && verificando
@@ -130,19 +131,9 @@ function InicioInstitucional() {
               </ul>
             </div>
           </div>
-        : <div className="rejilla-areas">
-          {disponibles.map(a => <article className="tarjeta tarjeta-area" key={a.titulo}>
-            <div className="tarjeta-area-cabecera"><span className="tarjeta-area-icono"><Icono nombre={a.icono} /></span><h3>{a.titulo}</h3></div>
-            <p className="texto-secundario">{a.descripcion}</p>
-            <ul className="lista-accesos">
-              {a.enlaces.map(e => <li key={e.ruta}>
-                <Link to={e.ruta}><span>{e.texto}</span>
-                  {estadoDe(e.ruta) === 'sin-verificar' ? <span className="chip chip-neutro">Sin verificar</span> : <Icono nombre="derecha" tamano={16} />}
-                </Link>
-              </li>)}
-            </ul>
-          </article>)}
-        </div>}
+        // Los accesos ya están en el menú lateral: aquí solo una fila compacta de atajos, sin duplicar tarjetas.
+        : <nav className="ct-atajos" aria-label="Atajos">{disponibles.flatMap(a => a.enlaces).slice(0, 8).map(e => <Link key={e.ruta} to={e.ruta}>{e.texto}
+            {estadoDe(e.ruta) === 'sin-verificar' && <span className="chip chip-neutro">Sin verificar</span>}</Link>)}</nav>}
     </section>
 
     <p className="nota nota-inicio"><Icono nombre="info" tamano={18} />La evidencia GPS apoya la supervisión; la determinación de cumplimiento corresponde a la fiscalización municipal.</p>

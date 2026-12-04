@@ -92,7 +92,9 @@ describe('marco de trabajo CiviTraza', () => {
     const icono = within(compacto).getByRole('button', { name: 'Monitoreo GPS' });
     fireEvent.click(icono);
     const submenu = screen.getByRole('group', { name: 'Monitoreo GPS' });
-    expect(within(submenu).getByRole('link', { name: /Revisión técnica GPS/ })).toHaveAttribute('href', '/revision-gps');
+    // Las vistas GPS se consolidan en «Centro de monitoreo» (pestañas): el submenú no repite trayectorias ni revisión.
+    expect(within(submenu).getByRole('link', { name: /Centro de monitoreo/ })).toHaveAttribute('href', '/monitoreo');
+    expect(within(submenu).queryByRole('link', { name: /Revisión/ })).toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Monitoreo GPS' })).not.toBeInTheDocument();
     expect(icono).toHaveFocus();

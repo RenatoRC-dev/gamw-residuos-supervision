@@ -32,10 +32,10 @@ public class ConsultarMonitoreo {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Paginación fuera de límites.");
         var filas=repositorio.activas(limite+1,desplazamiento);
         return new Vista(Instant.now(),umbral,filas.stream().limit(limite).map(j->new Jornada(j.contexto(),j.vehiculoId(),j.placa(),
-                j.inicioRegistrado(),j.ultimaPosicion(),json.readTree(j.referenciaGeojson()))).toList(),
+                j.inicioRegistrado(),j.ultimaPosicion(),json.readTree(j.referenciaGeojson()),j.responsable())).toList(),
                 filas.size()>limite?desplazamiento+limite:null);
     }
     public record Vista(Instant consultadoEn,long umbralAntiguedadSegundos,List<Jornada> jornadas,Integer siguiente) { }
     public record Jornada(Resumen contexto,UUID vehiculoId,String placa,Instant inicioRegistrado,
-            PosicionGps ultimaPosicion,JsonNode rutaReferencia) { }
+            PosicionGps ultimaPosicion,JsonNode rutaReferencia,String responsable) { }
 }

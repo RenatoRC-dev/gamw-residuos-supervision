@@ -48,10 +48,11 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/mis-jornadas").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/personas", "/api/personas/*", "/api/vehiculos", "/api/vehiculos/*", "/api/empresas-operadoras", "/api/empresas-operadoras/*",
                             "/api/empresas-operadoras/*/periodos", "/api/empresas-operadoras/*/personal", "/api/empresas-operadoras/*/vehiculos",
-                            "/api/rutas", "/api/rutas/*", "/api/rutas/*/versiones", "/api/rutas/*/versiones/*", "/api/jornadas", "/api/jornadas/*", "/api/jornadas/*/asignaciones", "/api/periodos-servicio").authenticated()
+                            "/api/rutas", "/api/rutas/*", "/api/rutas/*/versiones", "/api/rutas/*/versiones/*", "/api/jornadas", "/api/jornadas/*", "/api/jornadas/*/asignaciones", "/api/periodos-servicio",
+                            "/api/jornadas-colectivas", "/api/jornadas-colectivas/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/personas", "/api/vehiculos", "/api/vehiculos/marcas", "/api/vehiculos/modelos", "/api/vehiculos/tipos", "/api/empresas-operadoras",
                             "/api/empresas-operadoras/*/periodos", "/api/empresas-operadoras/*/personal", "/api/empresas-operadoras/*/vehiculos", "/api/rutas", "/api/rutas/*/versiones",
-                            "/api/jornadas", "/api/jornadas/*/asignaciones", "/api/jornadas/*/reasignaciones", "/api/jornadas/*/reprogramaciones").authenticated()
+                            "/api/jornadas", "/api/jornadas/*/asignaciones", "/api/jornadas/*/reasignaciones", "/api/jornadas/*/reprogramaciones", "/api/jornadas-colectivas").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/personas/*", "/api/vehiculos/*", "/api/empresas-operadoras/*", "/api/empresas-operadoras/*/periodos/*", "/api/empresas-operadoras/*/personal/*", "/api/empresas-operadoras/*/vehiculos/*").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/personas/*/estado", "/api/vehiculos/*/estado", "/api/empresas-operadoras/*/estado", "/api/empresas-operadoras/*/periodos/*/estado").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/empresa/periodos-servicio", "/api/empresa/periodos/*/referencias", "/api/empresa/jornadas/*/recursos").authenticated()
@@ -73,7 +74,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/jornadas/*/incidencias", "/api/correctivas/jornadas/*/acciones", "/api/correctivas/acciones/*/verificaciones").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/monitoreo/jornadas").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/historial-servicio/jornadas", "/api/historial-servicio/jornadas/*").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/reportes-servicio/resumen").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/reportes-servicio/resumen", "/api/reportes-servicio/jornadas", "/api/reportes-servicio/documento", "/api/reportes-servicio/documento/*", "/api/monitoreo/mapa-dia").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/empresa/monitoreo/disponible", "/api/empresa/periodos/*/monitoreo", "/api/empresa/periodos/*/trayectorias", "/api/empresa/jornadas/*/trayectoria").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/bitacora/eventos", "/api/bitacora/eventos/*").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/fiscalizacion/jornadas", "/api/fiscalizacion/jornadas/*",
                             "/api/fiscalizacion/jornadas/*/gps", "/api/fiscalizacion/jornadas/*/evidencias/*").authenticated()

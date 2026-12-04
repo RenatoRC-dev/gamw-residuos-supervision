@@ -43,12 +43,12 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -75,6 +75,9 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await esperarColor(FONDO, 5000, 'El mapa no terminó de pintar su fondo');
   };
   const items = () => page.locator('main ul > li');
+  // Ítem del listado: nombre y chip «Punto · vN» / «Geocerca · vN»; una versión cerrada lleva el chip «Cerrada».
+  const item = (nombre, tipo, v) => items().filter({ hasText: nombre }).filter({ hasText: `${tipo === 'PUNTO' ? 'Punto' : 'Geocerca'} · v${v}` });
+  const acciones = li => li.getByRole('button', { name: /^(Nueva versión|Cerrar vigencia)$/ });
   const clic = async (dx, dy) => {
     const caja = await lienzo().boundingBox();
     await page.mouse.click(caja.x + caja.width / 2 + dx, caja.y + caja.height / 2 + dy);
@@ -94,7 +97,7 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     // ---- FA-01 / CA-10-01: punto dibujado en el lienzo ----
     await page.getByRole('button', { name: 'Dibujar punto' }).click();
     await clic(0, 0);
-    await page.getByText('Geometría: Point.').waitFor();
+    await page.getByText('Geometría: punto dibujado.').waitFor();
     await page.getByLabel('Radio explícito del punto (m)').fill('50');
     let guardado = page.waitForResponse(r => r.url().endsWith('/api/referencias-espaciales') && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Guardar referencia' }).click();
@@ -106,7 +109,7 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     assert.equal(enviadoPunto.radioMetros, 50);
     await page.getByRole('status').filter({ hasText: 'Versión 1 conservada' }).waitFor();
     // Recuperación desde PostGIS (GET real) y render de la capa persistida en el lienzo.
-    await items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v1` }).waitFor();
+    await item(`Punto sintético ${d.sufijo}`, 'PUNTO', 1).waitFor();
     const recuperado = ultimaLista.find(r => r.nombre === `Punto sintético ${d.sufijo}` && r.numeroVersion === 1);
     assert.ok(recuperado, 'El listado (GET real) devuelve la referencia.');
     assert.deepEqual(recuperado.geometria, enviadoPunto.geometria, 'La geometría leída de PostGIS es la dibujada.');
@@ -118,7 +121,7 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await page.getByRole('button', { name: 'Dibujar geocerca' }).click();
     for (const [dx, dy] of [[-120, -90], [120, -90], [120, 90], [-120, 90]]) await clic(dx, dy);
     await page.keyboard.press('Enter');
-    await page.getByText('Geometría: Polygon.').waitFor();
+    await page.getByText('Geometría: área dibujada.').waitFor();
     assert.equal(await page.getByLabel('Radio explícito del punto (m)').isDisabled(), true, 'La geocerca no lleva radio.');
     await page.getByLabel('Nombre').fill(`Geocerca sintética ${d.sufijo}`);
     await page.getByLabel('Motivo del registro, cambio o cierre').fill('Registro sintético de prueba');
@@ -133,13 +136,13 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     const anillo = enviadaGeocerca.geometria.coordinates[0];
     assert.ok(anillo.length >= 5, 'Anillo de 4 vértices cerrado.');
     assert.deepEqual(anillo[0], anillo[anillo.length - 1]);
-    await items().filter({ hasText: `Geocerca sintética ${d.sufijo} · GEOCERCA v1` }).waitFor();
+    await item(`Geocerca sintética ${d.sufijo}`, 'GEOCERCA', 1).waitFor();
     assert.deepEqual(ultimaLista.find(r => r.nombre === `Geocerca sintética ${d.sufijo}`)?.geometria, enviadaGeocerca.geometria);
     await esperarColor(RELLENO, 300, 'El relleno de la geocerca persistida no se pinta');
 
     // ---- Versionado y cierre conservando historia (CA-10-04) ----
-    const punto = items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v1` });
-    await punto.getByRole('button', { name: 'Preparar nueva versión' }).click();
+    const punto = item(`Punto sintético ${d.sufijo}`, 'PUNTO', 1);
+    await punto.getByRole('button', { name: 'Nueva versión', exact: true }).click();
     await page.getByRole('heading', { name: `Nueva versión de Punto sintético ${d.sufijo}` }).waitFor();
     await page.getByLabel('Radio explícito del punto (m)').fill('80');
     await page.getByLabel('Motivo del registro, cambio o cierre').fill('Ajuste sintético del radio');
@@ -147,15 +150,18 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await page.getByRole('button', { name: 'Guardar nueva versión' }).click();
     assert.equal((await guardado).status(), 200);
     await page.getByRole('status').filter({ hasText: 'Versión 2 conservada' }).waitFor();
-    const v2 = items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v2` });
-    await v2.filter({ hasText: 'Abierta' }).waitFor();
-    await items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v1` }).filter({ hasNotText: 'Abierta' }).waitFor();
-    assert.equal(await items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v1` }).getByRole('button').count(), 0, 'v1 cerrada: sin acciones.');
+    // Las versiones cerradas se conservan y se consultan con «Incluir cerradas».
+    await page.getByLabel('Incluir cerradas').check();
+    const v2 = item(`Punto sintético ${d.sufijo}`, 'PUNTO', 2);
+    await v2.filter({ hasNotText: 'Cerrada' }).waitFor();
+    const v1 = item(`Punto sintético ${d.sufijo}`, 'PUNTO', 1);
+    await v1.filter({ hasText: 'Cerrada' }).waitFor();
+    assert.equal(await acciones(v1).count(), 0, 'v1 cerrada: sin acciones.');
     await page.getByLabel('Motivo del registro, cambio o cierre').fill('Cierre sintético');
     const cierre = page.waitForResponse(r => r.url().endsWith('/cierre'));
-    await v2.getByRole('button', { name: 'Cerrar vigencia conservando historia' }).click();
+    await v2.getByRole('button', { name: 'Cerrar vigencia', exact: true }).click();
     assert.equal((await cierre).status(), 204);
-    await items().filter({ hasText: `Punto sintético ${d.sufijo} · PUNTO v2` }).filter({ hasNotText: 'Abierta' }).waitFor();
+    await item(`Punto sintético ${d.sufijo}`, 'PUNTO', 2).filter({ hasText: 'Cerrada' }).waitFor();
     assert.equal(await items().filter({ hasText: `Punto sintético ${d.sufijo}` }).count(), 2, 'Ambas versiones siguen consultables.');
 
     // ================= Lector (solo CONSULTAR): ve mapa y listado; la gestión no es un error de la consulta =================
@@ -164,8 +170,10 @@ test('CU-10: puntos y geocercas dibujados en el mapa real, versionados y cerrado
     await abrir();
     await items().filter({ hasText: `Geocerca sintética ${d.sufijo}` }).waitFor();
     await esperarColor(RELLENO, 300, 'El lector no ve la geocerca pintada');
-    assert.equal(await page.getByRole('alert').count(), 0, 'La falta de GESTIONAR no se presenta como error de la consulta.');
-    await page.getByRole('note').filter({ hasText: 'solo consulta' }).waitFor();
+    const alertas = await page.getByRole('alert').allTextContents();
+    assert.deepEqual(alertas, [], `La falta de GESTIONAR no se presenta como error de la consulta: ${JSON.stringify(alertas)}`);
+    await page.getByRole('note').filter({ hasText: 'Vista de consulta de referencias territoriales.' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /^(Dibujar|Guardar|Nueva versión|Cerrar vigencia)/ }).count(), 0, 'Solo consulta: sin gestión.');
 
     // ================= Cuenta sin permiso espacial =================
     await salir();

@@ -22,6 +22,9 @@ it('consulta por nombre, conserva la referencia real al enviar y la limpia al re
 it('sin permiso de consulta no abre el listado de antecedentes',async()=>{
   cap.municipales=[];
   render(<form><CampoAntecedente token="jwt-sintetico" nombre="reclamo" tipo="RECLAMO" obligatorio/></form>);
-  expect(screen.getByText(/no tiene acceso a la consulta/)).toBeInTheDocument();
+  expect(screen.getByText(/no puede listar este tipo de antecedente/)).toBeInTheDocument();
   expect(solicitarReclamos).not.toHaveBeenCalled();
+  // Sin listado, solo se ofrece la referencia documentada; el servidor valida existencia y permiso.
+  expect(screen.getByLabelText('Referencia del antecedente')).toBeInTheDocument();
+  expect(screen.queryByRole('radio')).toBeNull();
 });

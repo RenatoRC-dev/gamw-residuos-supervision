@@ -4,6 +4,7 @@ import {
   History, ChartNoAxesColumn, BookOpen, LockKeyhole, Menu, X, ChevronsLeft,
   ChevronsRight, ChevronDown, ArrowLeft, ArrowRight, LogOut, User, Eye, EyeOff,
   ShieldCheck, Info, CircleCheck, CircleX, Server, UserPlus, Link2, KeyRound, IdCard,
+  Plus, Layers, Crosshair, RefreshCw, Search,
 } from 'lucide-react';
 
 // Lucide empaquetado localmente. Iconos decorativos; el control conserva su nombre accesible.
@@ -17,6 +18,7 @@ const iconos = {
   salir: LogOut, usuario: User, ojo: Eye, ojoCerrado: EyeOff, escudo: ShieldCheck,
   info: Info, correcto: CircleCheck, error: CircleX, servidor: Server,
   agregarPersona: UserPlus, vincular: Link2, llave: KeyRound, ficha: IdCard,
+  agregar: Plus, capas: Layers, encuadrar: Crosshair, actualizar: RefreshCw, buscar: Search,
 };
 export type NombreIcono = keyof typeof iconos;
 export function Icono({ nombre, tamano = 20, className }: { nombre: NombreIcono; tamano?: number; className?: string }) {

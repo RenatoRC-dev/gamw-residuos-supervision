@@ -27,11 +27,11 @@ test('CU-03: A1 otorga y revoca permisos explícitos; el JWT abierto refleja cad
     const login = p.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await p.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await p.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await p.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };

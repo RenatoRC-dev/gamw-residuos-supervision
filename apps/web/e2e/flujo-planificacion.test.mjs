@@ -36,7 +36,7 @@ test('CU-11/12: A4 programa, asigna y reasigna en el navegador (idempotente, ais
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const abrirPlanificacion = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -71,7 +71,8 @@ test('CU-11/12: A4 programa, asigna y reasigna en el navegador (idempotente, ais
     await programar.getByRole('button', { name: 'Crear programación sin copiar recursos' }).click();
     await intento;
     await programar.getByRole('button', { name: 'Reintentar misma programación' }).click();
-    await page.getByRole('heading', { name: /^Programación histórica [0-9a-f-]{36}$/ }).waitFor();
+    // Detalle de la programación creada: identidad conservada como atributo de datos; título legible (ruta y versión).
+    await page.locator('h2[data-jornada]').filter({ hasText: /^Jornada / }).waitFor();
     assert.equal(posts.programar.length, 2, 'Un envío fallido y un reintento.');
     assert.ok(solicitud(posts.programar[0]) && solicitud(posts.programar[0]) === solicitud(posts.programar[1]), 'El reintento reenvía la misma solicitud.');
     assert.ok(!/empresa/i.test(posts.programar[0]), 'La empresa no viaja en el cuerpo: se deriva del periodo.');
@@ -108,7 +109,9 @@ test('CU-11/12: A4 programa, asigna y reasigna en el navegador (idempotente, ais
     await page.getByRole('heading', { name: 'Reasignar con historial' }).waitFor(); // ya hay una asignación abierta
     assert.equal(posts.asignar.length, 2, 'Un envío fallido y un reintento.');
     assert.ok(solicitud(posts.asignar[0]) === solicitud(posts.asignar[1]) && solicitud(posts.asignar[0]), 'El reintento reenvía la misma solicitud.');
-    await page.locator('p', { hasText: `${vehiculos[0]} · ${personas[0]} · asignación` }).filter({ hasText: 'Abierta' }).waitFor();
+    const asignacion = (v, p) => page.locator('p[data-asignacion]').filter({ hasText: `${v} · ${p} ·` });
+    const abierta = /– abierta$/;
+    await asignacion(vehiculos[0], personas[0]).filter({ hasText: abierta }).waitFor();
 
     // ---------- Reasignación con historial (una sola asignación abierta) ----------
     const reasignar = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Reasignar con historial' }) });
@@ -117,16 +120,17 @@ test('CU-11/12: A4 programa, asigna y reasigna en el navegador (idempotente, ais
     await reasignar.getByLabel('Motivo obligatorio').fill('Cambio sintético de recurso por avería.');
     await reasignar.getByLabel('Confirmo asignación en esta jornada; los antecedentes permanecen intactos.').check();
     await reasignar.getByRole('button', { name: 'Registrar reasignación histórica' }).click();
-    await page.locator('p', { hasText: `${vehiculos[1]} · ${personas[1]} · asignación` }).filter({ hasText: 'Abierta' }).waitFor();
-    const lineas = page.locator('p').filter({ hasText: /· asignación [0-9a-f-]{36}:/ });
+    await asignacion(vehiculos[1], personas[1]).filter({ hasText: abierta }).waitFor();
+    const lineas = page.locator('p[data-asignacion]');
     assert.equal(await lineas.count(), 2, 'Historial: la asignación anterior se conserva.');
-    assert.equal(await page.locator('p').filter({ hasText: /· asignación [0-9a-f-]{36}:.*Abierta/ }).count(), 1, 'Exactamente UNA asignación abierta.');
-    assert.equal(await page.locator('p').filter({ hasText: `${vehiculos[0]} · ${personas[0]} · asignación` }).filter({ hasText: 'Abierta' }).count(), 0, 'La anterior quedó cerrada, no borrada.');
+    assert.equal(await lineas.filter({ hasText: abierta }).count(), 1, 'Exactamente UNA asignación abierta.');
+    assert.equal(await asignacion(vehiculos[0], personas[0]).count(), 1, 'La anterior se conserva…');
+    assert.equal(await asignacion(vehiculos[0], personas[0]).filter({ hasText: abierta }).count(), 0, '…cerrada, no borrada.');
     assert.equal(await page.getByText(/\b(cumple|incumple)\b|\ben ejecución\b/i).count(), 0);
 
     // ================= Otro operador (otro periodo/empresa) =================
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
     await ingresar(otro);

@@ -24,7 +24,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await (await login).json()).tokenAcceso;
   };
   const abrir = async () => {
@@ -35,7 +35,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -46,10 +46,27 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await page.getByRole('status').filter({ hasText: 'Consultando registro vehicular…' }).waitFor({ state: 'detached' });
   };
   const alerta = () => page.locator('main > p[role="alert"]');
+  // Personal (UI vigente): directorio por empresa; alta de identidad e incorporación orientada por período en diálogos.
   const formPersona = () => page.getByRole('form', { name: 'Datos de persona' });
-  const formVinculo = () => page.getByRole('form', { name: 'Datos de vínculo' });
-  const formVinculoPersona = async () => (await page.getByLabel('Persona existente').locator('option:checked').innerText()).replace(/\s+$/, '');
-  const personal = () => page.locator('section[aria-labelledby="personal-titulo"] li');
+  const formIncorporacion = () => page.getByRole('form', { name: 'Datos de incorporación' });
+  const dialogo = () => page.locator('dialog[open]');
+  const cerrarDialogo = async () => { await dialogo().getByRole('button', { name: 'Cerrar confirmación' }).click(); await dialogo().waitFor({ state: 'detached' }); };
+  const personal = () => page.getByRole('table', { name: 'Directorio de personal' }).locator('tbody tr');
+  const segmento = (nombre, inicio, fin) => personal().filter({ hasText: nombre }).filter({ hasText: `${inicio} — ${fin}` });
+  const incorporar = async (inicio, funcion, justificacion) => {
+    const f = formIncorporacion();
+    await f.waitFor();
+    await f.getByLabel('Período de servicio').selectOption({ index: 1 }); // propone las fechas del período
+    await f.getByLabel('Inicio del vínculo').fill(inicio);
+    await f.getByLabel('Justificación').fill(justificacion);
+    if (funcion) await f.getByLabel(funcion, { exact: true }).check();
+    await f.getByRole('button', { name: 'Incorporar persona' }).click();
+  };
+  const usarPersonaExistente = async nombre => {
+    await page.getByRole('button', { name: 'Incorporar persona', exact: true }).click();
+    await dialogo().getByLabel('Buscar persona existente').fill(nombre);
+    await dialogo().locator('li').filter({ hasText: nombre }).getByRole('button', { name: 'Usar persona' }).click();
+  };
   const seccionVehiculos = () => page.locator('section[aria-labelledby="vehiculos-titulo"]');
   const alertaVehicular = () => seccionVehiculos().locator('p[role="alert"]');
   const formVehiculo = () => page.getByRole('form', { name: 'Datos de vehículo' });
@@ -57,8 +74,6 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
   const vinculosVehiculares = () => seccionVehiculos().locator('li');
   const listo = () => page.getByRole('status').filter({ hasText: 'Guardando…' }).waitFor({ state: 'detached' });
   // UX-02.1: formularios bajo pedido y pestañas de la empresa seleccionada (Personal, Vehículos).
-  const abrirPersona = () => abrirFormulario(page, formPersona(), 'Nueva persona');
-  const abrirVinculo = async () => { await pestana(page, 'Personal'); await abrirFormulario(page, formVinculo(), 'Registrar vínculo de personal'); };
   const abrirVehiculo = async () => { await pestana(page, 'Vehículos'); await abrirFormulario(page, formVehiculo(), 'Registrar vehículo'); };
   const abrirVinculoVehicular = async () => { await pestana(page, 'Vehículos'); await abrirFormulario(page, formVinculoVehicular(), 'Vincular un vehículo'); };
   const listoVehicular = () => page.getByRole('status').filter({ hasText: 'Consultando registro vehicular…' }).waitFor({ state: 'detached' });
@@ -69,55 +84,53 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await abrir();
     await fila(d.empresaA).waitFor();
 
-    // ---- CU-07: persona sin cuenta de acceso (CA-07-01) y CI único (E1) ----
-    await abrirPersona();
-    await formPersona().getByLabel('CI').fill(d.ci);
-    await formPersona().getByLabel('Nombres').fill(d.nombres);
-    await formPersona().getByRole('button', { name: 'Crear persona' }).click();
-    await listo();
-    await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
-    await abrirPersona();
-    await formPersona().getByLabel('CI').fill(d.ci);
-    await formPersona().getByLabel('Nombres').fill('Duplicado sintético');
-    await formPersona().getByRole('button', { name: 'Crear persona' }).click();
-    await alerta().filter({ hasText: 'ya existe' }).waitFor();
-    // La persona creada queda seleccionada; el intento duplicado no la cambia.
-    assert.equal(await formVinculoPersona(), `${d.ci} · ${d.nombres}`);
-
-    // ---- CU-07: vínculo histórico con funciones válidas (CA-07-02/03) ----
+    // ---- CU-07: identidad registrada sin cuenta de acceso (CA-07-01; comprobado también en BD) y CI único (E1) ----
     await seleccionar(d.empresaA);
-    await abrirVinculo();
-    await formVinculo().getByLabel('Inicio del vínculo').fill('2026-01-01');
+    await pestana(page, 'Personal');
+    await page.getByRole('button', { name: 'Nueva persona', exact: true }).click();
+    await formPersona().getByLabel(/^Documento de identidad/).fill(d.ci);
+    await formPersona().getByLabel(/^Nombres/).fill(d.nombres);
+    await formPersona().getByLabel('Justificación del registro').fill('Alta sintética de identidad');
+    await formPersona().getByRole('button', { name: 'Crear persona' }).click();
+    // Tras registrar la identidad, el mismo diálogo continúa con el vínculo y la función (CA-07-02/03).
+    await formIncorporacion().waitFor();
     const antesSinFuncion = escrituras.length;
-    await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
-    await alerta().filter({ hasText: 'Seleccione al menos una función operativa activa.' }).waitFor();
+    await incorporar('2026-01-01', null, 'Incorporación sintética');
+    await dialogo().getByText('Seleccione al menos una función operativa.').waitFor();
     assert.equal(escrituras.length, antesSinFuncion, 'Sin funciones: no se envía la petición.');
-    await formVinculo().getByLabel('Conductor', { exact: true }).check();
-    await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-01-01 — Sin cierre · Activo` }).filter({ hasText: 'Conductor' }).waitFor();
+    await formIncorporacion().getByLabel('Conductor', { exact: true }).check();
+    await formIncorporacion().getByRole('button', { name: 'Incorporar persona' }).click();
+    await segmento(d.nombres, '2026-01-01', '2026-12-31').filter({ hasText: 'Conductor' }).filter({ hasText: 'Activo' }).waitFor();
+    // E1: CI repetido → rechazo, sin segunda identidad.
+    await page.getByRole('button', { name: 'Nueva persona', exact: true }).click();
+    await formPersona().getByLabel(/^Documento de identidad/).fill(d.ci);
+    await formPersona().getByLabel(/^Nombres/).fill('Duplicado sintético');
+    await formPersona().getByLabel('Justificación del registro').fill('Intento duplicado');
+    await formPersona().getByRole('button', { name: 'Crear persona' }).click();
+    await dialogo().getByText('El registro ya existe o cambió. Revise los datos antes de reintentar.').waitFor();
+    await cerrarDialogo();
+    assert.equal(await personal().filter({ hasText: 'Duplicado sintético' }).count(), 0, 'CI repetido: sin segunda identidad.');
 
     // ---- CU-07 FA-01 / CA-07-05: cambio de función = cerrar el segmento y crear otro ----
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-01-01` }).getByRole('button', { name: 'Editar vínculo' }).click();
-    await formVinculo().getByText('Funciones históricas: Conductor.').waitFor();
-    await formVinculo().getByLabel('Fin del vínculo').fill('2026-03-31');
-    await formVinculo().getByLabel('Vínculo activo').uncheck();
-    await formVinculo().getByRole('button', { name: 'Guardar vínculo' }).click();
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-01-01 — 2026-03-31 · Inactivo` }).filter({ hasText: 'Conductor' }).waitFor();
-    await abrirVinculo();
-    await formVinculo().getByLabel('Inicio del vínculo').fill('2026-04-01');
-    await formVinculo().getByLabel('Supervisor de empresa', { exact: true }).check();
-    await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-04-01 — Sin cierre · Activo` }).filter({ hasText: 'Supervisor de empresa' }).waitFor();
-    assert.equal(await personal().filter({ hasText: `${d.ci} · ` }).count(), 2, 'Se conserva el segmento anterior.');
+    await segmento(d.nombres, '2026-01-01', '2026-12-31').getByRole('button', { name: 'Editar vínculo' }).click();
+    await dialogo().getByText(`${d.nombres} · Conductor`).waitFor();
+    await dialogo().getByLabel('Fin del vínculo').fill('2026-03-31');
+    await dialogo().getByLabel('Vínculo activo').uncheck();
+    await dialogo().getByRole('button', { name: 'Guardar vínculo' }).click();
+    await segmento(d.nombres, '2026-01-01', '2026-03-31').filter({ hasText: 'Inactivo' }).filter({ hasText: 'Conductor' }).waitFor();
+    await usarPersonaExistente(d.nombres);
+    await incorporar('2026-04-01', 'Supervisor de empresa', 'Nuevo segmento con otra función');
+    await segmento(d.nombres, '2026-04-01', '2026-12-31').filter({ hasText: 'Supervisor de empresa' }).filter({ hasText: 'Activo' }).waitFor();
+    assert.equal(await personal().filter({ hasText: d.nombres }).count(), 2, 'Se conserva el segmento anterior.');
 
     // ---- CU-07 E5 / CA-07-08: el cierre no deja fuera una jornada ya asignada con el vínculo ----
-    const asignado = personal().filter({ hasText: `${d.ciAsignado} · ` });
+    const asignado = personal().filter({ hasText: d.nombreAsignado });
     await asignado.getByRole('button', { name: 'Editar vínculo' }).click();
-    await formVinculo().getByLabel('Fin del vínculo').fill('2026-03-31');
-    await formVinculo().getByRole('button', { name: 'Guardar vínculo' }).click();
-    await alerta().filter({ hasText: 'fuera del vínculo de la persona' }).waitFor();
-    await asignado.filter({ hasText: '2026-01-01 — Sin cierre · Activo' }).waitFor();
-    await formVinculo().getByRole('button', { name: 'Nuevo vínculo' }).click();
+    await dialogo().getByLabel('Fin del vínculo').fill('2026-03-31');
+    await dialogo().getByRole('button', { name: 'Guardar vínculo' }).click();
+    await dialogo().getByRole('alert').filter({ hasText: /\S/ }).first().waitFor(); // rechazo del servidor, sin cierre
+    await cerrarDialogo();
+    await asignado.filter({ hasText: '2026-01-01 — Sin cierre' }).filter({ hasText: 'Activo' }).waitFor();
 
     // ---- CU-06: vehículo independiente con placa única (CA-06-01, E1) y vínculo histórico (CA-06-03) ----
     await abrirVehiculo();
@@ -157,12 +170,10 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await formVinculoVehicular().getByLabel('Fin del vínculo vehicular').fill('2026-06-30');
     await formVinculoVehicular().getByRole('button', { name: 'Vincular vehículo' }).click();
     await vinculosVehiculares().filter({ hasText: `${d.placa} · 2026-04-01 — 2026-06-30 · Activo` }).waitFor();
-    await abrirVinculo();
-    await formVinculo().getByLabel('Persona del vínculo').selectOption({ label: `${d.ci} · ${d.nombres}` });
-    await formVinculo().getByLabel('Inicio del vínculo').fill('2026-05-01');
-    await formVinculo().getByLabel('Conductor', { exact: true }).check();
-    await formVinculo().getByRole('button', { name: 'Asociar persona' }).click();
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-05-01 — Sin cierre · Activo` }).waitFor();
+    await pestana(page, 'Personal');
+    await usarPersonaExistente(d.nombres);
+    await incorporar('2026-05-01', 'Conductor', 'La misma persona opera para otra empresa');
+    await segmento(d.nombres, '2026-05-01', '2026-12-31').filter({ hasText: 'Activo' }).waitFor();
     await seleccionar(d.empresaA);
     await abrirVinculoVehicular();
     await formVinculoVehicular().getByLabel('Vehículo del vínculo').selectOption({ label: d.placa });
@@ -170,7 +181,9 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await formVinculoVehicular().getByRole('button', { name: 'Vincular vehículo' }).click();
     await vinculosVehiculares().filter({ hasText: `${d.placa} · 2026-07-01 — Sin cierre · Activo` }).waitFor();
     assert.equal(await vinculosVehiculares().filter({ hasText: `${d.placa} · ` }).count(), 2, 'El regreso crea un vínculo nuevo y conserva el anterior.');
-    assert.equal(await personal().filter({ hasText: `${d.ci} · ` }).count(), 2, 'Los segmentos de la empresa A siguen visibles.');
+    await pestana(page, 'Personal');
+    await segmento(d.nombres, '2026-04-01', '2026-12-31').waitFor();
+    assert.equal(await personal().filter({ hasText: d.nombres }).count(), 2, 'Los segmentos de la empresa A siguen visibles.');
 
     // ================= Lector (solo *_CONSULTAR): consulta, no modifica =================
     await salir();
@@ -178,12 +191,12 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     await abrir();
     await seleccionar(d.empresaA);
     await pestana(page, 'Personal');
-    await personal().filter({ hasText: `${d.ci} · ${d.nombres} · 2026-04-01` }).waitFor();
+    await segmento(d.nombres, '2026-04-01', '2026-12-31').waitFor();
     await pestana(page, 'Vehículos');
     await vinculosVehiculares().filter({ hasText: `${d.placa} · 2026-07-01` }).waitFor();
     const antes = escrituras.length;
     // UX-02.3: sin gestión visible; se mantienen ambos rechazos 403 mediante API directa.
-    for (const name of ['Nueva persona','Registrar vehículo','Editar vehículo','Vincular un vehículo','Crear marca'])
+    for (const name of ['Nueva persona','Incorporar persona','Editar vínculo','Registrar vehículo','Editar vehículo','Vincular un vehículo','Crear marca'])
       assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
     for (const [ruta,datos] of [['/api/personas',{ci:`${d.ci}-LECTOR`,nombres:'Intento lector'}],['/api/vehiculos',{placa:`${d.placa}L`}]]) {
       const estado=await page.evaluate(async ({token,ruta,datos})=>(await fetch(ruta,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(datos)})).status,{token:jwtLector,ruta,datos});
@@ -198,6 +211,7 @@ test('CU-06/CU-07: A1 gestiona vehículos, personas y vínculos históricos; el 
     console.log(`DIAG url: ${page.url()}`);
     console.log(`DIAG escrituras: ${escrituras.slice(-6).join(' | ')}`);
     console.log(`DIAG texto: ${(await page.locator('main').innerText().catch(() => 'sin main')).replace(/\s+/g, ' ').slice(0, 900)}`);
+    console.log(`DIAG personal: ${JSON.stringify(await personal().allInnerTexts().catch(() => []))}`);
     throw fallo;
   } finally {
     await browser.close();

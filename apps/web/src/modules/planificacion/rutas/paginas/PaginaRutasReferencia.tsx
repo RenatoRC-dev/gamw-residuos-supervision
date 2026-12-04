@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { apiRutas, type Ruta, type RutaVersion } from '../api/rutas';
 import { MapaRuta, type ComandosMapaRuta } from '../componentes/MapaRuta';
 import { validarLineString, type GeometriaLineString } from '../modelo/geometria';
-import { SeleccionBuscable } from '../../../../shared/ui/SeleccionBuscable';
 import { useCapacidades } from '../../../../app/capacidades';
+import { fechaBolivia, fechaHoraBolivia, metrosLegible } from '../../../../shared/ui/fecha';
+import { Icono } from '../../../../shared/ui/Icono';
+
+/** Longitud geodésica aproximada (haversine) solo para lectura; no es una medición oficial. */
+function longitudMetros(c: number[][]) {
+  const r = 6371008.8, rad = Math.PI / 180;
+  let total = 0;
+  for (let i = 1; i < c.length; i++) {
+    const [lo1, la1] = c[i - 1], [lo2, la2] = c[i];
+    const a = Math.sin((la2 - la1) * rad / 2) ** 2 + Math.cos(la1 * rad) * Math.cos(la2 * rad) * Math.sin((lo2 - lo1) * rad / 2) ** 2;
+    total += 2 * r * Math.asin(Math.sqrt(a));
+  }
+  return total;
+}
 
 function fechaHoraLocal(now = new Date()) {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
@@ -26,6 +38,7 @@ export function PaginaRutasReferencia() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [buscar, setBuscar] = useState('');
   const map = useRef<ComandosMapaRuta>(null);
 
   useEffect(() => {
@@ -80,29 +93,47 @@ export function PaginaRutasReferencia() {
     });
   }
 
-  return <main className="pagina-rutas">
-    <Link to="/">Inicio</Link>
-    <h1>Rutas operativas de referencia</h1>
-    <p>Consulte la referencia territorial o conserve un cambio como una nueva versión. Digitalizar una ruta no certifica recolección.</p>
+  const filtradas = rutas.filter(r => `${r.codigo} ${r.nombre}`.toLowerCase().includes(buscar.trim().toLowerCase()));
+  return <main className="pagina-rutas pagina-sig ct-espacio-sig">
+    <header className="ct-encabezado"><div><p className="antetitulo">Planificación</p><h1>Rutas operativas de referencia</h1>
+      <p>Consulte la referencia territorial o conserve un cambio como una nueva versión. Digitalizar una ruta no certifica recolección.</p></div>
+      {puedeGestionar && <div className="ct-encabezado-acciones"><button type="button" className="boton boton-primario" onClick={nuevaRuta} disabled={busy}><Icono nombre="agregar" tamano={18} />Nueva ruta</button></div>}</header>
     {error && <p role="alert" className="error">{error}</p>}
     {message && <p role="status" className="success">{message}</p>}
-    <div className="disposicion-rutas">
-      <MapaRuta ref={map} persistida={persistida?.geometria ?? null} alCambiarBorrador={setBorrador} disabled={busy || !puedeGestionar} editable={puedeGestionar} />
-      <aside>
-        {puedeGestionar && <button type="button" onClick={nuevaRuta} disabled={busy}>Nueva ruta</button>}
-        <SeleccionBuscable etiqueta="Ruta guardada" valor={seleccionada?.id ?? ''} disabled={busy}
-          opciones={rutas.map(r => ({id:r.id,nombre:r.nombre,detalle:r.codigo}))}
-          cambiar={id => { if (id) void ejecutar(() => cargar(id)); else nuevaRuta(); }} />
-        {persistida && <section aria-label="Versión persistida">
-          <label>Versión<select aria-label="Versión" value={persistida.numeroVersion} disabled={busy}
+    <div className="ct-sig-trabajo ct-sig-trabajo-tres">
+      <section className="ct-sig-directorio-panel" aria-label="Directorio de rutas">
+        <header><h2>Rutas <span className="ct-suave">{rutas.length}</span></h2>
+          <label className="visualmente-oculto" htmlFor="buscar-ruta">Buscar ruta</label>
+          <input id="buscar-ruta" type="search" placeholder="Buscar por código o nombre" value={buscar} onChange={e => setBuscar(e.target.value)} /></header>
+        <ul className="ct-lista-vehiculos ct-directorio-rutas ct-sig-lista">{filtradas.map(r => <li key={r.id}>
+          <button type="button" aria-pressed={seleccionada?.id === r.id} disabled={busy} onClick={() => void ejecutar(() => cargar(r.id))}>
+            <span className="ct-punto-estado" aria-hidden="true" /><strong>{r.nombre}</strong><span className="ct-chip">{r.codigo}</span>
+          </button></li>)}</ul>
+        {!filtradas.length && <p className="ct-suave" style={{ padding: 14 }}>{rutas.length ? 'Sin coincidencias.' : 'Aún no hay rutas registradas.'}</p>}
+      </section>
+      <div className="ct-sig-lienzo">
+        <MapaRuta ref={map} persistida={persistida?.geometria ?? null} alCambiarBorrador={setBorrador} disabled={busy || !puedeGestionar} editable={puedeGestionar} />
+      </div>
+      <aside className="ct-sig-directorio-panel ct-sig-evidencia" aria-label="Inspector de ruta">
+        {!persistida && !puedeGestionar && <p className="ct-suave" style={{ padding: 14 }}>Seleccione una ruta para ver sus versiones.</p>}
+        {persistida && <section className="ct-detalle-simple" aria-label="Versión persistida">
+          <h2>Versiones</h2>
+          <label className="visualmente-oculto" htmlFor="version-ruta">Versión</label>
+          <select id="version-ruta" aria-label="Versión" value={persistida.numeroVersion} disabled={busy}
             onChange={event => { const numeroVersion = Number(event.target.value); if (seleccionada) void ejecutar(() => cargar(seleccionada.id, numeroVersion)); }}>
-            {versiones.map(version => <option key={version.id} value={version.numeroVersion}>Versión {version.numeroVersion}</option>)}
-          </select></label>
-          <p>Vigencia desde {persistida.vigenteDesde}{persistida.vigenteHasta ? ` hasta ${persistida.vigenteHasta}` : ' · abierta'}</p>
-          <button type="button" disabled={busy} onClick={() => { if (seleccionada) void ejecutar(() => cargar(seleccionada.id, persistida.numeroVersion)); }}>Recargar versión</button>
-          {puedeGestionar && <button type="button" disabled={busy} onClick={iniciarVersion}>Editar como nueva versión</button>}
+            {versiones.map(version => <option key={version.id} value={version.numeroVersion}>Versión {version.numeroVersion} · desde {fechaBolivia(version.vigenteDesde)}{version.vigenteHasta ? ` hasta ${fechaBolivia(version.vigenteHasta)}` : ' · vigente'}</option>)}
+          </select>
+          <dl className="ct-detalle-lista">
+            <dt>Vigencia</dt><dd>{fechaHoraBolivia(persistida.vigenteDesde)}{persistida.vigenteHasta ? ` – ${fechaHoraBolivia(persistida.vigenteHasta)}` : ' · abierta'}</dd>
+            <dt>Vértices</dt><dd>{persistida.geometria.coordinates.length}</dd>
+            <dt>Longitud aprox.</dt><dd>{metrosLegible(longitudMetros(persistida.geometria.coordinates))}</dd>
+          </dl>
+          <div className="ct-paginacion">
+            <button type="button" disabled={busy} onClick={() => { if (seleccionada) void ejecutar(() => cargar(seleccionada.id, persistida.numeroVersion)); }}>Recargar versión</button>
+            {puedeGestionar && <button type="button" disabled={busy} onClick={iniciarVersion}>Editar como nueva versión</button>}
+          </div>
         </section>}
-        {puedeGestionar && <form onSubmit={guardar}>
+        {puedeGestionar && <form onSubmit={guardar} className="ct-detalle-simple ct-formulario-ruta">
           <h2>{agregar ? 'Nueva versión' : seleccionada ? 'Ruta recuperada' : 'Crear ruta'}</h2>
           <label>Código<input required maxLength={64} value={codigo} disabled={busy || !!seleccionada} onChange={event => setCodigo(event.target.value)} /></label>
           <label>Nombre<input required maxLength={160} value={nombre} disabled={busy || !!seleccionada} onChange={event => setNombre(event.target.value)} /></label>

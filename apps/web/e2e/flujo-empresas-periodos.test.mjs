@@ -26,7 +26,7 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
@@ -37,7 +37,7 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -46,6 +46,7 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
   const formPeriodo = () => page.getByRole('form', { name: 'Datos de periodo' });
   const periodos = () => page.locator('section[aria-labelledby="periodos-titulo"] li');
   const alerta = () => page.locator('main > p[role="alert"]');
+  const personalDenegado = () => page.getByRole('tabpanel').getByRole('alert').filter({ hasText: 'No tiene autorización para esta operación.' }).waitFor();
   const guardado = () => page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
   // UX-02.1: formularios bajo pedido y pestañas en la empresa seleccionada.
   const nuevaEmpresa = () => abrirFormulario(page, formEmpresa(), 'Nueva empresa');
@@ -55,8 +56,11 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     await ingresar(d.admin);
     await abrir();
     await fila(d.historica).waitFor();
-    // Un permiso ausente de otra sección no oculta las autorizadas.
-    await page.getByRole('note').filter({ hasText: 'Personas no disponibles:' }).waitFor();
+    // Un permiso ausente de otra sección no oculta las autorizadas: el personal se consulta en la pestaña de la empresa
+    // y su denegación se informa solo allí.
+    await fila(d.historica).getByRole('button', { name: 'Seleccionar empresa' }).click();
+    await pestana(page, 'Personal');
+    await personalDenegado();
     assert.equal(await alerta().count(), 0, 'La falta de PERSONAS_* no se presenta como error de empresas.');
     // UX-02.1: tras un 403 confirmado de lectura no se exponen formularios ni datos de personas.
     assert.equal(await page.getByRole('button', { name: 'Nueva persona' }).count(), 0);
@@ -89,7 +93,7 @@ test('CU-04/CU-05: A1 gestiona empresas y periodos conservando historia; lector 
     await fila(d.nueva).getByRole('button', { name: 'Seleccionar empresa' }).click();
     await page.getByRole('heading', { name: `Empresa seleccionada: ${d.nueva}` }).waitFor();
     await pestana(page, 'Personal');
-    await page.getByRole('note').filter({ hasText: 'Personal no disponible:' }).waitFor();
+    await personalDenegado();
     assert.equal(await page.getByRole('button', { name: 'Registrar vínculo de personal' }).count(), 0, 'Lectura de personal denegada: sin formulario.');
     await pestana(page, 'Periodos');
     const crearPeriodo = async (inicio, fin) => {

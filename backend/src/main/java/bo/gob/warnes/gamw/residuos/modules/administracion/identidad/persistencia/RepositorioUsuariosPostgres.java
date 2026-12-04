@@ -35,6 +35,11 @@ public class RepositorioUsuariosPostgres implements RepositorioUsuarios {
                 (r, i) -> new EstadoCredencial(r.getBoolean(1), r.getInt(2)), id).stream().findFirst().orElse(EstadoCredencial.HEREDADA);
     }
 
+    @Override
+    public boolean tokenRevocado(UUID jti) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM token_acceso_revocado WHERE jti=?)", Boolean.class, jti));
+    }
+
     private Usuario leer(ResultSet r, int i) throws SQLException {
         return new Usuario(r.getObject("id", UUID.class), r.getObject("persona_natural_id", UUID.class),
                 r.getString("nombre_usuario"), r.getString("contrasena_hash"), r.getBoolean("activo"),

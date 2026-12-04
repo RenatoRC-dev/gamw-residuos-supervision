@@ -1,6 +1,6 @@
 # Checklist manual WEB — entorno QA local
 
-**Pendiente de ejecución manual.** Solo se realizaron comprobaciones de arranque, login y accesos representativos del runbook. No marcar como aprobado por disponer de fixtures. Código congelado `19348b7`; consultar [RUNBOOK_QA_LOCAL.md](RUNBOOK_QA_LOCAL.md) y la hoja privada `.local/qa/ACCESOS_QA_LOCAL.md`.
+**RC local V30 — 04/12/2026. Aceptación manual PO pendiente.** Se recuperaron pruebas completas y cerró el único fallo pendiente del arnés; los resultados automatizados no marcan las casillas manuales. Árbol main sin commit/congelación; identificar el artefacto por SHA256 en CURRENT_SLICE y [protocolo Redmi](QA_FISICA_REDMI_15C_CU13_CU14.md). Consultar [runbook](RUNBOOK_QA_LOCAL.md) y hoja privada `.local/qa/ACCESOS_QA_LOCAL.md`.
 
 Datos exclusivamente **SYNTHETIC QA DATA**. A1–A5 designan cuentas de ensayo con permisos técnicos existentes, sin aprobar roles institucionales. URL base: http://127.0.0.1:15173. Para cada prueba registrar resultado y observaciones en la herramienta elegida por el usuario, sin copiar secretos a Git. Navegar con los enlaces internos: recargar pierde la sesión en memoria.
 
@@ -85,3 +85,20 @@ Datos exclusivamente **SYNTHETIC QA DATA**. A1–A5 designan cuentas de ensayo c
 - [ ] CU-25: confirmar bloqueo del canal anónimo; no usar ni abrir APIs privadas como sustituto público.
 
 La automatización de mutaciones de este corte usa bases efímeras; este checklist es para ejecución manual deliberada y no autoriza borrar/restaurar la base QA.
+
+
+## Gate de release candidate V30 — 04/12/2026
+
+- [x] Recuperar última corrida completa461IT y corregir su único fallo restante del arnés; FlujoMunicipalNavegadorIT1/1con205referencias adicionales, sin retirar aserciones.
+- [x] Recuperar resultados por clase:479IT (477PASS/2SKIP Android),0FAIL/ERROR; unitariosJava102/102. No es nueva corrida completa. SeguridadV30 focalizada9/9.
+- [x] Web131/131 y build/tsc; Flutter63/63 y analyze10infos sin errores/advertencias, recuperados sin repetir campañas.
+- [x]48comprobacionesAPI: búsqueda, paginación,7vehículos,4/3por empresa, denegaciones403 y contexto móvil futuro.
+- [x] GIS real: encuadre7marcadores, Plan/GPS/referencias independientes, aislamiento y responsable histórico; sin nuevas capturas masivas.
+- [x]5plantillas/10documentos válidos; PDF8/2/3/3/60páginas, DOCX22/4/4/4/6tablas editables; resumen al inicio y detalle conservado, sin mapas/firma inventados.
+- [x] APK existente localizado/hash/paquete/SDK/arm64/API18080 y contratoV30 verificados. ServicioQA aislado seleccionado, sin iniciar ni enviarGPS.
+- [x] QA/DEMO UP, mismoJAR y módulos web, V1–V30checksums iguales;56tablas originales por base+V30preservadas; no reset/seed ni alteración de credenciales.
+- [ ] PO: aceptar visualmente colectiva histórica01/12, SatéliteNorte, responsable ÓscarNogales y reportes, sin interpretarGPS como cumplimiento.
+- [ ] PO: ejecutar [QA física Redmi15C](QA_FISICA_REDMI_15C_CU13_CU14.md) enQA18080 conqa_a5b/SYNTHETIC-QA-B; registrarPASS/FAIL reales deGPS/cola/offline/segundo plano/FIN/incidencia.
+- [ ] PO: aprobar candidato y declarar CODE FREEZE. No afirmar liberación institucional, catálogos oficiales o aceptación GAMW.
+
+**Veredicto:** candidato técnico preparado para aceptación; CODE FREEZE condicionado a los gates manuales anteriores. Desarrollo detenido tras esta entrega. Las limitaciones institucionales no se sustituyen por datos sintéticos ni nuevas funcionalidades.

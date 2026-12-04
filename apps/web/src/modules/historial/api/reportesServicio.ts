@@ -18,11 +18,23 @@ export function validarFiltrosReporte(f: FiltrosReporte): string {
   if (f.empresaId.trim() && !UUID.test(f.empresaId.trim())) return 'El identificador de empresa no es válido.';
   return '';
 }
+/** Fila descriptiva por jornada. Un campo null significa «sin permiso para esa fuente», nunca cero. */
+export interface JornadaOperativa {
+  id: string; inicioProgramado: string; finProgramado: string | null; vigente: boolean; empresaId: string; empresa: string; periodoId: string;
+  codigoRuta: string; nombreRuta: string; numeroVersion: number; placa: string | null;
+  ejecucion: 'SIN_INICIO_REGISTRADO' | 'INICIO_REGISTRADO' | 'FIN_REGISTRADO' | null; inicioRegistrado: string | null; finRegistrado: string | null;
+  muestrasGps: number | null; ultimaCaptura: string | null; incidencias: number | null; inspecciones: number | null; fiscalizada: boolean | null;
+  correctivas: number | null; correctivasRespondidas: number | null; correctivasVerificadas: number | null;
+}
+export interface TablaJornadas { filtros: FiltrosAplicados; generadoEn: string; jornadas: JornadaOperativa[]; truncada: boolean;
+  fuentes: { ejecucion: boolean; gps: boolean; correctivas: boolean; fiscalizacion: boolean }; naturaleza: string }
+const consulta = (f: FiltrosReporte) => {
+  const q = new URLSearchParams({ desde: f.desde, hasta: f.hasta });
+  if (f.periodoId.trim()) q.set('periodoId', f.periodoId.trim());
+  if (f.empresaId.trim()) q.set('empresaId', f.empresaId.trim());
+  return q.toString();
+};
 export const apiReportesServicio = {
-  resumen: (f: FiltrosReporte, signal?: AbortSignal) => {
-    const q = new URLSearchParams({ desde: f.desde, hasta: f.hasta });
-    if (f.periodoId.trim()) q.set('periodoId', f.periodoId.trim());
-    if (f.empresaId.trim()) q.set('empresaId', f.empresaId.trim());
-    return requestJson<ReporteServicio>(`/reportes-servicio/resumen?${q.toString()}`, 'GET', undefined, signal);
-  },
+  resumen: (f: FiltrosReporte, signal?: AbortSignal) => requestJson<ReporteServicio>(`/reportes-servicio/resumen?${consulta(f)}`, 'GET', undefined, signal),
+  jornadas: (f: FiltrosReporte, signal?: AbortSignal) => requestJson<TablaJornadas>(`/reportes-servicio/jornadas?${consulta(f)}`, 'GET', undefined, signal),
 };

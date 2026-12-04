@@ -25,7 +25,7 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   // UX-02: cuenta sin MONITOREO_JORNADA_CONSULTAR: sin entrada de navegación; la URL directa muestra la página 403.
@@ -38,9 +38,17 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
   const abrirMonitoreo = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Monitorear últimas posiciones' }).click();
-    await page.getByRole('heading', { name: 'Monitorear posición de jornada' }).waitFor();
+    await page.getByRole('heading', { name: 'Monitoreo de posiciones', level: 1 }).waitFor();
   };
-  const fila = id => page.locator('tbody tr').filter({ hasText: id });
+  // Respaldo tabular: una fila por jornada en ejecución; identidad y valores originales como atributos de datos.
+  const fila = id => page.locator(`tbody tr[data-jornada="${id}"]`);
+  const posicion = async (id, lon, lat, prec) => {
+    const f = fila(id);
+    await f.waitFor();
+    assert.equal(await f.getAttribute('data-coordenadas'), `${lon}, ${lat}`, 'Longitud, latitud originales.');
+    assert.equal(Number(await f.getAttribute('data-precision')), Number(prec));
+    await f.getByText(`±${Math.round(Number(prec))} m`, { exact: false }).waitFor();
+  };
   try {
     // ================= A3 municipal =================
     await page.goto(new URL('/acceso', base).href);
@@ -50,27 +58,27 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
     // La base puede contener otras jornadas activas legítimas de otras pruebas: se verifican exactamente las cinco sembradas aquí.
     await fila(d.jornadas.b).waitFor();
     for (const k of ['a', 't', 's', 'n', 'b']) assert.equal(await fila(d.jornadas[k]).count(), 1, `Una fila exacta para ${k}.`);
-    for (const k of ['cerrada', 'sinInicio']) assert.equal(await page.getByText(d.jornadas[k]).count(), 0, `No se muestra ${k}.`);
-    assert.equal(await page.getByText('Consulta periódica cada 5 s', { exact: false }).count(), 1);
-    await page.getByText('No es seguimiento instantáneo.', { exact: false }).waitFor();
+    for (const k of ['cerrada', 'sinInicio']) assert.equal(await page.locator(`[data-jornada="${d.jornadas[k]}"]`).count(), 0, `No se muestra ${k}.`);
+    assert.equal(await page.getByText('actualización cada 5 s', { exact: false }).count(), 1);
+    await page.getByText('no es seguimiento instantáneo', { exact: false }).waitFor();
     // Mapa contenido y referencia histórica seleccionable; marcadores en WebGL, no en el DOM (respaldo tabular siempre disponible).
     const mapa = page.getByRole('region', { name: 'Mapa municipal de últimas posiciones' });
     await mapa.waitFor();
     assert.deepEqual(await mapa.evaluate(n => [getComputedStyle(n).position, getComputedStyle(n).overflow]), ['relative', 'hidden']);
-    const referencia = page.locator('select').filter({ has: page.locator(`option[value="${d.jornadas.a}"]`) });
-    for (const k of ['a', 't', 's', 'n', 'b']) assert.equal(await referencia.locator(`option[value="${d.jornadas[k]}"]`).count(), 1, `Opción exacta para ${k}.`);
-    for (const k of ['cerrada', 'sinInicio']) assert.equal(await referencia.locator(`option[value="${d.jornadas[k]}"]`).count(), 0);
-    await referencia.selectOption(d.jornadas.t);
-    await referencia.selectOption(d.jornadas.a);
+    // Selección de jornada desde el respaldo tabular (la referencia histórica se dibuja en el mapa).
+    const elegirFila = async k => { await fila(d.jornadas[k]).getByRole('button').first().click(); await page.locator(`tbody tr[data-jornada="${d.jornadas[k]}"][aria-selected="true"]`).waitFor(); };
+    await elegirFila('t');
+    await elegirFila('a');
 
     // A: la última POR CAPTURA es la de captura más reciente aunque otra se haya RECIBIDO después (sincronización tardía).
     const a = fila(d.jornadas.a);
-    await a.locator('td').filter({ hasText: d.a.cap }).filter({ hasText: d.a.rec }).waitFor(); // captura y recepción comparten celda
-    await a.getByText(`${d.a.lon}, ${d.a.lat} · ${d.a.prec} m`, { exact: true }).waitFor();
-    assert.equal(await a.getByText(`${d.a.tardiaLon}, ${d.a.tardiaLat}`, { exact: false }).count(), 0, 'La muestra recibida más tarde pero capturada antes no es la última.');
+    assert.equal(Date.parse(await a.getAttribute('data-capturado')), Date.parse(d.a.cap), 'Última por captura.');
+    assert.equal(Date.parse(await a.getAttribute('data-recibido')), Date.parse(d.a.rec), 'Con su recepción real.');
+    await posicion(d.jornadas.a, d.a.lon, d.a.lat, d.a.prec);
+    assert.notEqual(await a.getAttribute('data-coordenadas'), `${d.a.tardiaLon}, ${d.a.tardiaLat}`, 'La muestra recibida más tarde pero capturada antes no es la última.');
     assert.equal(await a.getByText('Sin lectura reciente').count(), 0);
     // T: empate de captura con desempate estable (captura_id mayor).
-    await fila(d.jornadas.t).getByText(`${d.t.lon}, ${d.t.lat} · ${d.t.prec} m`, { exact: true }).waitFor();
+    await posicion(d.jornadas.t, d.t.lon, d.t.lat, d.t.prec);
     // S: antigua → se rotula, sin interpretarla como detención.
     await fila(d.jornadas.s).getByText('Sin lectura reciente', { exact: false }).waitFor();
     // N: sin GPS → no se fabrica posición ni se interpreta.
@@ -79,12 +87,15 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
     await n.getByText('Ubicación no disponible').waitFor();
     await n.getByText('Sin dato', { exact: true }).waitFor();
     // B: otra empresa; el monitoreo municipal es institucional.
-    await fila(d.jornadas.b).getByText(`${d.b.lon}, ${d.b.lat} · ${d.b.prec} m`, { exact: true }).waitFor();
+    await posicion(d.jornadas.b, d.b.lon, d.b.lat, d.b.prec);
     // Ningún rótulo atribuye detención, omisión, fraude o incumplimiento a la fila.
     const cuerpo = await page.locator('tbody').innerText();
     assert.ok(!/detenid|omis|fraude|incumpl|no recolect/i.test(cuerpo), 'La tabla no interpreta la ausencia o antigüedad de GPS.');
-    await a.getByRole('link', { name: 'Consultar trayectoria histórica' }).waitFor();
-    assert.ok((await a.getByRole('link', { name: 'Consultar trayectoria histórica' }).getAttribute('href')).includes(`jornada=${d.jornadas.a}`));
+    // Panel contextual del vehículo seleccionado (jornada A). Las acciones se ofrecen solo si están autorizadas: esta cuenta tiene
+    // MONITOREO_JORNADA_CONSULTAR pero no TRAYECTORIA_JORNADA_CONSULTAR, así que no se ofrece el enlace a la trayectoria.
+    const panel = page.getByRole('region', { name: 'Vehículo y jornada seleccionados' });
+    await panel.getByText('Responsable asignado').waitFor();
+    assert.equal(await panel.getByRole('link', { name: 'Trayectoria', exact: true }).count(), 0, 'Sin permiso de trayectoria, sin acción.');
 
     // Consulta periódica real (5 s): vuelve a pedir sin acción del usuario y no inventa posiciones.
     const antes = consultas;
@@ -106,16 +117,16 @@ test('CU-15: A3 monitorea últimas posiciones recibidas (orden por captura, resp
     await page.getByRole('button', { name: 'Actualizar ahora' }).click();
     await page.getByRole('link', { name: 'Autentíquese para consultar.' }).waitFor();
     assert.equal(await page.locator('tbody tr').count(), 0);
-    assert.equal(await page.getByText(d.jornadas.a).count(), 0);
+    assert.equal(await page.locator(`[data-jornada="${d.jornadas.a}"]`).count(), 0);
 
     // ================= Operador A4 (periodo): sin permiso de monitoreo (D1: no se amplía) =================
     await page.getByRole('link', { name: 'Autentíquese para consultar.' }).click();
     await verificarSinMonitoreo(await ingresar(d.operador));
     assert.equal(await page.locator('tbody tr').count(), 0, 'Sin filas para A4.');
-    for (const id of Object.values(d.jornadas)) assert.equal(await page.getByText(id).count(), 0, 'Sin datos de otras empresas.');
+    for (const id of Object.values(d.jornadas)) assert.equal(await page.locator(`[data-jornada="${id}"]`).count() + await page.getByText(id).count(), 0, 'Sin datos de otras empresas.');
     // ================= Cuenta sin permiso =================
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await verificarSinMonitoreo(await ingresar(d.sinPermiso));
     assert.equal(await page.locator('tbody tr').count(), 0);

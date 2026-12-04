@@ -64,10 +64,15 @@ public class AutenticacionController {
         return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(respuesta(sesion));
     }
 
-    /** V26: cierre de sesión. Una sesión de primer acceso revoca además sus tokens temporales. */
+    /** Cierre de sesión: revoca este token (V30). Una sesión de primer acceso revoca además sus tokens temporales (V26). */
     @PostMapping("/cierre")
-    public org.springframework.http.ResponseEntity<Void> cerrar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        autenticacion.cerrar(usuario.usuarioId());
+    public org.springframework.http.ResponseEntity<Void> cerrar(@AuthenticationPrincipal UsuarioAutenticado usuario, Authentication sesion) {
+        UUID jti = null; Instant expiraEn = null;
+        if (sesion instanceof AutenticacionUsuario a) {
+            jti = bo.gob.warnes.gamw.residuos.shared.security.ConvertidorJwtUsuario.jti(a.getToken());
+            expiraEn = a.getToken().getExpiresAt();
+        }
+        autenticacion.cerrar(usuario.usuarioId(), jti, expiraEn);
         return org.springframework.http.ResponseEntity.noContent().build();
     }
 

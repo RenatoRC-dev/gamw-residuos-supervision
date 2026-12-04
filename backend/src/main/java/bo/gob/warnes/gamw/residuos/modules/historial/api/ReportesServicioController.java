@@ -25,4 +25,14 @@ public class ReportesServicioController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).varyBy("Authorization")
             .body(reportes.resumen(actor, desde, hasta, periodoId, empresaId));
     }
+
+    /** Tabla operativa descriptiva por jornada (programación, ejecución registrada, evidencia GPS y actuaciones), máx. 200 filas. */
+    @GetMapping("/jornadas")
+    public ResponseEntity<?> jornadas(@AuthenticationPrincipal UsuarioAutenticado actor,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) UUID periodoId, @RequestParam(required = false) UUID empresaId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).varyBy("Authorization")
+            .body(reportes.jornadas(actor, desde, hasta, periodoId, empresaId));
+    }
 }

@@ -1,6 +1,5 @@
 import { useCapacidades } from '../../../../app/capacidades';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiRegistroOperativo as api, type EmpresaOperadora, type PeriodoServicio } from '../api/registroOperativo';
 import './operadores.css';
 import { PersonalEmpresa } from '../componentes/PersonalEmpresa';
@@ -23,6 +22,13 @@ export function PaginaOperadores() {
   const puedePeriodo = efectivas?.municipales.includes('PERIODOS_GESTIONAR') === true;
   const [empresas, setEmpresas] = useState<EmpresaOperadora[]>([]);
   const [empresaId, setEmpresaId] = useState('');
+  // Al elegir una empresa, su ficha recibe el foco; en pantallas estrechas se lleva a la vista (nunca queda oculta al final).
+  const refDetalle = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = refDetalle.current; if (!empresaId || !el) return;
+    el.focus({ preventScroll: true });
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1199px)').matches && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+  }, [empresaId]);
   const [empresaEditada, setEmpresaEditada] = useState<EmpresaOperadora | null>(null);
   const [periodos, setPeriodos] = useState<PeriodoServicio[]>([]);
   const [periodoEditado, setPeriodoEditado] = useState<PeriodoServicio | null>(null);
@@ -147,11 +153,11 @@ export function PaginaOperadores() {
 
   // Contratos conservados: etiquetas, nombres de botones, regiones y texto de cada fila («inicio — fin · Estado»).
   return <main className="pagina operadores">
-    <Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link>
     <EncabezadoPagina seccion="Administración" titulo="Registro de operadores" descripcion="Consulte las empresas, sus períodos de servicio y los recursos vinculados."/>
     {error && <p role="alert" className="aviso aviso-error">{error}</p>}
     {(cargando || guardando || mensaje) && <p role="status" className={mensaje && !cargando && !guardando ? 'aviso aviso-exito' : 'estado-carga'}>{guardando ? 'Guardando…' : cargando ? 'Cargando…' : mensaje}</p>}
     <fieldset disabled={ocupado} className="registro-operativo"><legend className="visualmente-oculto">Administración del registro operativo</legend>
+      <div className="ct-maestro ct-maestro-ancho" data-detalle={empresaSeleccionada ? 'abierto' : undefined}>
       <div className="operadores-rejilla">
         <section aria-labelledby="empresas-titulo" className="tarjeta bloque-registro">
           <div className="panel-cabecera">
@@ -190,7 +196,7 @@ export function PaginaOperadores() {
         </section>
 
       </div>
-      {empresaSeleccionada ? <section aria-labelledby="empresa-seleccionada-titulo" className="tarjeta empresa-detalle">
+      {empresaSeleccionada ? <section ref={refDetalle} tabIndex={-1} aria-labelledby="empresa-seleccionada-titulo" className="tarjeta empresa-detalle">
         <div className="empresa-detalle-cabecera">
           <span className="tarjeta-area-icono"><Icono nombre="edificio" /></span>
           <div><h2 id="empresa-seleccionada-titulo">Empresa seleccionada: {empresaSeleccionada.razonSocial}</h2>
@@ -204,6 +210,7 @@ export function PaginaOperadores() {
         ]} />
       </section> : !empresasDenegadas && <div className="tarjeta estado-vacio"><span className="estado-acceso-icono"><Icono nombre="edificio" tamano={26} /></span>
         <div><h2>Sin empresa seleccionada</h2><p className="texto-secundario">Seleccione o registre una empresa para gestionar sus periodos, personal y vehículos.</p></div></div>}
+      </div>
     </fieldset>
   </main>;
 }

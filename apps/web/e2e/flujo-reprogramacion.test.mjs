@@ -30,7 +30,7 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -40,7 +40,7 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -50,8 +50,12 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
   });
   const seleccionar = async id => {
     await page.locator('select').filter({ has: page.locator(`option[value="${id}"]`) }).selectOption(id);
-    await page.getByRole('heading', { name: `Programación histórica ${id}` }).waitFor();
+    await programacion(id).waitFor();
   };
+  // Detalle de una programación: título legible (ruta y versión) e identidad como atributo de datos.
+  const programacion = id => page.locator(`h2[data-jornada="${id}"]`);
+  const sucesoraBtn = id => page.locator(`button[data-sucesora="${id}"]`).filter({ hasText: /^Consultar sucesora$/ });
+  const antecedenteBtn = id => page.locator(`button[data-antecedente="${id}"]`).filter({ hasText: /^Consultar antecedente$/ });
   const formulario = () => page.locator('form').filter({ has: page.getByRole('heading', { name: 'Crear jornada sucesora' }) });
   const id1Ref = {};
   try {
@@ -62,7 +66,7 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
     await seleccionar(j0);
     await page.getByText('Programación inicial').waitFor();
     await page.getByRole('heading', { name: 'Asignaciones conservadas' }).waitFor();
-    assert.equal(await page.locator('p').filter({ hasText: /· asignación [0-9a-f-]{36}:.*Abierta/ }).count(), 1, 'El antecedente conserva su asignación.');
+    assert.equal(await page.locator('p[data-asignacion]').filter({ hasText: /– abierta$/ }).count(), 1, 'El antecedente conserva su asignación.');
     let f = formulario();
     await f.waitFor();
 
@@ -90,29 +94,32 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
     await f.getByRole('button', { name: 'Crear sucesora' }).click();
     await intento;
     await f.getByRole('button', { name: 'Reintentar misma reprogramación' }).click();
-    const aviso = page.locator('p[role=status]').filter({ hasText: /^Sucesora registrada: / });
+    // La identidad de la sucesora viaja en un atributo de datos; la interfaz no muestra identificadores técnicos.
+    const aviso = page.locator('p[role=status][data-sucesora]').filter({ hasText: /^Sucesora registrada\./ });
     await aviso.waitFor();
     assert.equal(posts.length, 3, 'Rechazo + envío fallido + reintento.');
     assert.ok(solicitud(posts[1]) && solicitud(posts[1]) === solicitud(posts[2]), 'El reintento reenvía la misma solicitud.');
     assert.notEqual(solicitud(posts[0]), solicitud(posts[1]), 'Tras un rechazo definitivo, se usa una solicitud nueva.');
     for (const p of posts) assert.ok(!/"(periodo\w*|rutaVersion\w*|empresa\w*)"\s*:/i.test(p), 'Periodo, versión y empresa proceden del servidor.');
-    const j1 = /Sucesora registrada: ([0-9a-f-]{36})/.exec(await aviso.innerText())[1];
+    const j1 = await aviso.getAttribute('data-sucesora');
+    assert.match(j1, /^[0-9a-f-]{36}$/);
+    assert.ok(!(await page.locator('main').innerText()).includes(j1), 'Sin identificadores técnicos visibles.');
     id1Ref.j1 = j1;
 
     // El antecedente queda como antecedente conservado, enlazado a su sucesora y sin permitir otra reprogramación.
     await page.getByText('Antecedente conservado').waitFor();
-    await page.getByRole('button', { name: `Consultar sucesora ${j1}` }).waitFor();
+    await sucesoraBtn(j1).waitFor();
     await page.getByText('Reprogramación no habilitada para este antecedente.', { exact: false }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Crear jornada sucesora' }).count(), 0);
 
     // Sucesora: mismo periodo y versión, antecedente enlazado, motivo; sin recursos heredados y sin resultado alguno.
     await page.getByRole('button', { name: 'Consultar nueva jornada' }).click();
-    await page.getByRole('heading', { name: `Programación histórica ${j1}` }).waitFor();
+    await programacion(j1).waitFor();
     await page.getByText('Motivo de origen: Motivo sintético 1: reprogramación solicitada por la empresa.').waitFor();
-    await page.getByRole('button', { name: `Consultar antecedente ${j0}` }).waitFor();
+    await antecedenteBtn(j0).waitFor();
     await page.getByText('Sin asignaciones; reprogramar no asigna recursos automáticamente.').waitFor();
     await page.getByText('Disponibilidad técnica de recursos: SIN_ASIGNACIONES.', { exact: false }).waitFor();
-    assert.equal(await page.locator('p').filter({ hasText: /· asignación [0-9a-f-]{36}:/ }).count(), 0);
+    assert.equal(await page.locator('p[data-asignacion]').count(), 0);
     assert.equal(await page.getByText(/\b(cumple|incumple)\b|\ben ejecución\b/i).count(), 0);
 
     // ---- Segunda reprogramación: la cadena completa se conserva ----
@@ -123,24 +130,25 @@ test('CU-24: A4 reprograma dos veces en el navegador (cadena histórica, idempot
     await f.getByLabel('Motivo obligatorio').fill('Motivo sintético 2: nueva reprogramación.');
     await f.getByLabel('Confirmo nueva programación sin trasladar evidencia ni recursos históricos.').check();
     await f.getByRole('button', { name: 'Crear sucesora' }).click();
-    const aviso2 = page.locator('p[role=status]').filter({ hasText: /^Sucesora registrada: / });
+    const aviso2 = page.locator('p[role=status][data-sucesora]').filter({ hasText: /^Sucesora registrada\./ });
     await aviso2.waitFor();
     assert.equal(posts.length, 4);
-    const j2 = /Sucesora registrada: ([0-9a-f-]{36})/.exec(await aviso2.innerText())[1];
+    const j2 = await aviso2.getAttribute('data-sucesora');
+    assert.match(j2, /^[0-9a-f-]{36}$/);
     assert.notEqual(j2, j1);
-    await page.getByRole('button', { name: `Consultar sucesora ${j2}` }).waitFor();
+    await sucesoraBtn(j2).waitFor();
     // Recorrido de la cadena por la interfaz: J2 → J1 → J0.
     await page.getByRole('button', { name: 'Consultar nueva jornada' }).click();
-    await page.getByRole('heading', { name: `Programación histórica ${j2}` }).waitFor();
+    await programacion(j2).waitFor();
     await page.getByText('Motivo de origen: Motivo sintético 2: nueva reprogramación.').waitFor();
-    await page.getByRole('button', { name: `Consultar antecedente ${j1}` }).click();
-    await page.getByRole('heading', { name: `Programación histórica ${j1}` }).waitFor();
+    await antecedenteBtn(j1).click();
+    await programacion(j1).waitFor();
     await page.getByText('Motivo de origen: Motivo sintético 1: reprogramación solicitada por la empresa.').waitFor();
-    await page.getByRole('button', { name: `Consultar antecedente ${j0}` }).click();
-    await page.getByRole('heading', { name: `Programación histórica ${j0}` }).waitFor();
+    await antecedenteBtn(j0).click();
+    await programacion(j0).waitFor();
     await page.getByText('Motivo de origen: Programación inicial').waitFor();
-    await page.getByRole('button', { name: `Consultar sucesora ${j1}` }).waitFor();
-    assert.equal(await page.locator('p').filter({ hasText: /· asignación [0-9a-f-]{36}:.*Abierta/ }).count(), 1, 'La asignación original permanece intacta.');
+    await sucesoraBtn(j1).waitFor();
+    assert.equal(await page.locator('p[data-asignacion]').filter({ hasText: /– abierta$/ }).count(), 1, 'La asignación original permanece intacta.');
 
     // ---- Jornada con evidencia: bloqueada ----
     await seleccionar(je);

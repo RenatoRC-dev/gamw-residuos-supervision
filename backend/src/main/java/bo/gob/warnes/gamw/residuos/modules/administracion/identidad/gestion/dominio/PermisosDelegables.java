@@ -14,6 +14,7 @@ public final class PermisosDelegables {
         "RUTAS_CONSULTAR","RUTAS_GESTIONAR","JORNADAS_CONSULTAR","JORNADAS_PROGRAMAR","JORNADAS_ASIGNAR");
     // PERSONAL_EMPRESA_GESTIONAR (V25): gestión del personal propio en el período concedido; no incluye cuentas ni permisos.
     // CUENTAS_EMPRESA_APROVISIONAR (V26): crear cuentas solo para personal vinculado y solo con perfil operativo sin permisos.
-    public static final Set<String> OPERADOR=Set.of("CORRECTIVA_CONSULTAR","CORRECTIVA_RESPONDER","JORNADA_REPROGRAMAR","PLANIFICACION_CONSULTAR","JORNADA_PROGRAMAR","JORNADA_ASIGNAR","PERSONAL_EMPRESA_GESTIONAR","CUENTAS_EMPRESA_APROVISIONAR");
+    // GPS_EMPRESA_CONSULTAR (V27): evidencia GPS de las jornadas del propio período; sin monitoreo municipal ni otras empresas.
+    public static final Set<String> OPERADOR=Set.of("CORRECTIVA_CONSULTAR","CORRECTIVA_RESPONDER","JORNADA_REPROGRAMAR","PLANIFICACION_CONSULTAR","JORNADA_PROGRAMAR","JORNADA_ASIGNAR","PERSONAL_EMPRESA_GESTIONAR","CUENTAS_EMPRESA_APROVISIONAR","GPS_EMPRESA_CONSULTAR");
     public static boolean admite(String permiso,boolean porPeriodo) { return permiso!=null && (porPeriodo?OPERADOR:MUNICIPALES).contains(permiso); }
 }

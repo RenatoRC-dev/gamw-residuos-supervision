@@ -1,25 +1,115 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 
-/// Mapa vectorial local de la versión asignada. Sin teselas ni geometría GPS inferida.
+/// Proveedor de teselas configurable en compilación (`--dart-define=GAMW_MAP_TILES_URL=...`).
+/// Vacío = solo vista vectorial local. No se precargan ni descargan teselas públicas para uso offline.
+const urlTeselasMapa = String.fromEnvironment('GAMW_MAP_TILES_URL');
+const atribucionTeselas = String.fromEnvironment(
+  'GAMW_MAP_TILES_ATTRIBUTION',
+  defaultValue: 'OpenStreetMap contributors',
+);
+
+/// Ruta asignada (versión histórica) y muestras GPS locales. Con proveedor configurado se dibujan sobre cartografía real;
+/// sin proveedor o sin conexión se conserva la vista vectorial local. Nunca se infiere geometría GPS.
 class MapaJornada extends StatefulWidget {
   const MapaJornada({
     super.key,
     required this.jornada,
     this.muestras = const [],
+    this.urlTeselas = urlTeselasMapa,
   });
   final Map<String, dynamic> jornada;
   final List<List<double>> muestras;
+  final String urlTeselas;
   @override
   State<MapaJornada> createState() => _MapaJornadaState();
 }
 
 class _MapaJornadaState extends State<MapaJornada> {
   final _transformacion = TransformationController();
+  final _controlador = MapController();
+  late bool _cartografico = widget.urlTeselas.trim().isNotEmpty;
+  bool _teselasConError = false;
   @override
   void dispose() {
     _transformacion.dispose();
     super.dispose();
+  }
+
+  void _ajustar(List<List<double>> linea) {
+    if (!_cartografico) {
+      _transformacion.value = Matrix4.identity();
+      return;
+    }
+    final puntos = [...linea, ...widget.muestras].map((p) => LatLng(p[1], p[0])).toList();
+    if (puntos.length < 2) return;
+    _controlador.fitCamera(CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(puntos),
+      padding: const EdgeInsets.all(28),
+      maxZoom: 17,
+    ));
+  }
+
+  Widget _cartografia(List<List<double>> linea) {
+    final ruta = linea.map((p) => LatLng(p[1], p[0])).toList();
+    final todos = [...ruta, ...widget.muestras.map((p) => LatLng(p[1], p[0]))];
+    return FlutterMap(
+      mapController: _controlador,
+      options: MapOptions(
+        initialCameraFit: CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(todos),
+          padding: const EdgeInsets.all(28),
+          maxZoom: 17,
+        ),
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+        ),
+      ),
+      children: [
+        TileLayer(
+          urlTemplate: widget.urlTeselas,
+          userAgentPackageName: 'bo.gob.warnes.gamw.mobile',
+          maxNativeZoom: 19,
+          errorTileCallback: (tile, error, stackTrace) {
+            if (!_teselasConError && mounted) {
+              setState(() => _teselasConError = true);
+            }
+          },
+        ),
+        PolylineLayer(polylines: [
+          Polyline(points: ruta, color: Colors.white, strokeWidth: 8),
+          Polyline(points: ruta, color: const Color(0xFF1565C0), strokeWidth: 4),
+        ]),
+        CircleLayer(circles: [
+          for (final p in widget.muestras)
+            CircleMarker(
+              point: LatLng(p[1], p[0]),
+              radius: 5,
+              color: const Color(0xFF0D7965),
+              borderColor: Colors.white,
+              borderStrokeWidth: 1.5,
+            ),
+          CircleMarker(
+            point: ruta.first,
+            radius: 7,
+            color: const Color(0xFF075640),
+            borderColor: Colors.white,
+            borderStrokeWidth: 2,
+          ),
+        ]),
+        // La atribución visible de teselas (OSM/ODbL) es obligatoria. flutter_map marca este widget como obsoleto solo porque
+        // dependerá de otro paquete en una versión futura; se conserva hasta actualizar la dependencia de forma controlada.
+        // ignore: deprecated_member_use
+        RichAttributionWidget(
+          // ignore: deprecated_member_use
+          alignment: AttributionAlignment.bottomRight,
+          // ignore: deprecated_member_use
+          attributions: [TextSourceAttribution(atribucionTeselas)],
+        ),
+      ],
+    );
   }
 
   @override
@@ -35,8 +125,9 @@ class _MapaJornadaState extends State<MapaJornada> {
       for (final c in coordenadas) {
         if (c is List && c.length >= 2 && c[0] is num && c[1] is num) {
           final x = (c[0] as num).toDouble(), y = (c[1] as num).toDouble();
-          if (x.isFinite && y.isFinite && x.abs() <= 180 && y.abs() <= 90)
+          if (x.isFinite && y.isFinite && x.abs() <= 180 && y.abs() <= 90) {
             linea.add([x, y]);
+          }
         }
       }
     }
@@ -51,9 +142,15 @@ class _MapaJornadaState extends State<MapaJornada> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
+            if (widget.urlTeselas.trim().isNotEmpty)
+              IconButton(
+                tooltip: _cartografico ? 'Ver sin mapa base' : 'Ver con mapa base',
+                onPressed: () => setState(() => _cartografico = !_cartografico),
+                icon: Icon(_cartografico ? Icons.layers_clear : Icons.map),
+              ),
             IconButton(
               tooltip: 'Ajustar a la ruta',
-              onPressed: () => _transformacion.value = Matrix4.identity(),
+              onPressed: () => _ajustar(linea),
               icon: const Icon(Icons.center_focus_strong),
             ),
           ],
@@ -69,25 +166,36 @@ class _MapaJornadaState extends State<MapaJornada> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: SizedBox(
-                height: 280,
-                child: LayoutBuilder(
-                  builder: (context, limites) => InteractiveViewer(
-                    transformationController: _transformacion,
-                    minScale: 1,
-                    maxScale: 8,
-                    child: CustomPaint(
-                      size: Size(limites.maxWidth, 280),
-                      painter: _Referencia(linea, widget.muestras),
-                    ),
-                  ),
-                ),
+                height: 300,
+                child: _cartografico
+                    ? _cartografia(linea)
+                    : LayoutBuilder(
+                        builder: (context, limites) => InteractiveViewer(
+                          transformationController: _transformacion,
+                          minScale: 1,
+                          maxScale: 8,
+                          child: CustomPaint(
+                            size: Size(limites.maxWidth, 300),
+                            painter: _Referencia(linea, widget.muestras),
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
+        if (_cartografico && _teselasConError)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'El mapa base no responde (sin conexión con el proveedor). La ruta y las muestras locales siguen visibles; puede cambiar a la vista sin mapa base.',
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
-            'Sin mapa base · Norte arriba. Azul: referencia; verde: muestras locales. El GPS no acredita recolección.',
+            _cartografico
+                ? 'Mapa base: $atribucionTeselas. Azul: referencia planificada; verde: muestras locales. El GPS no acredita recolección.'
+                : 'Sin mapa base · Norte arriba. Azul: referencia; verde: muestras locales. El GPS no acredita recolección.',
           ),
         ),
       ],

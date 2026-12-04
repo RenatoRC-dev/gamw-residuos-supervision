@@ -39,10 +39,15 @@ beforeEach(() => {
     funcionesOperativas: [{ id: 'funcion', codigo: 'SUPERVISOR_EMPRESA', nombre: 'Supervisor de empresa', activo: true }] }]);
 });
 async function abrir() {
-  render(<MemoryRouter><PaginaJornadas /></MemoryRouter>);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Programar jornada' })).toBeEnabled());
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; }; HTMLDialogElement.prototype.close = function () { this.open = false; };
+  // CR-JOR-01: la vista predeterminada es la colectiva; estos casos cubren los servicios individuales.
+  render(<MemoryRouter initialEntries={['/jornadas?vista=servicios']}><PaginaJornadas /></MemoryRouter>);
+  // La programación se abre bajo demanda (panel lateral), no como formulario permanente.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Nuevo servicio individual' })).toBeEnabled());
 }
 async function formulario() {
+  fireEvent.click(screen.getByRole('button', { name: 'Nuevo servicio individual' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Programar jornada' })).toBeEnabled());
   fireEvent.change(screen.getByLabelText('Periodo de servicio'), { target: { value: 'periodo' } });
   fireEvent.click(screen.getByText(/^Ruta de referencia:/));
   fireEvent.click(screen.getByRole('radio', { name: /Ruta sint/ }));
@@ -102,10 +107,11 @@ it('muestra el rechazo del servidor conservando los datos del formulario', async
 
 it('solo consulta: no ofrece escritura ni consulta catalogos adicionales para abrir el detalle', async () => {
   capacidades.municipales=[];
-  render(<MemoryRouter><PaginaJornadas/></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/jornadas?vista=servicios']}><PaginaJornadas/></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button',{name:'Consultar jornada'}));
-  expect(await screen.findByRole('heading',{name:'Jornada seleccionada'})).toBeInTheDocument();
+  expect(await screen.findByRole('region',{name:'Detalle de jornada'})).toHaveTextContent('Jornada seleccionada');
   expect(screen.queryByRole('button',{name:'Programar jornada'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Nuevo servicio individual'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Asignar recursos'})).toBeNull();
   expect(apiRegistroOperativo.personal).not.toHaveBeenCalled();
   expect(apiVehiculos.listar).not.toHaveBeenCalled();

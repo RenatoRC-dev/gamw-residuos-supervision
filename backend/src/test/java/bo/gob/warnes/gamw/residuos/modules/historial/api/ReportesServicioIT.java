@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 @SpringBootTest(properties="spring.config.import=")
 @AutoConfigureMockMvc
-class ReportesServicioIT extends IntegracionPostgresV8 {
+public class ReportesServicioIT extends IntegracionPostgresV8 {
     static final List<String> TODOS = List.of("JORNADAS_CONSULTAR","TRAYECTORIA_JORNADA_CONSULTAR","CORRECTIVA_CONSULTAR","FISCALIZACION_CONSULTAR","RECLAMO_CONSULTAR");
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -33,9 +33,9 @@ class ReportesServicioIT extends IntegracionPostgresV8 {
     @Autowired EmisorTokensJwt emisor;
     Fixture f;
 
-    /** Fixture reutilizable (también por la prueba de navegador). */
-    record Fixture(UUID empresa, UUID periodo, UUID periodo2, UUID empresaVacia, UUID completo, UUID basico, UUID sinPermiso, UUID operador) { }
-    static Fixture sembrar(JdbcTemplate jdbc, PasswordEncoder codificador, String clave) {
+    /** Fixture reutilizable (también por la prueba de navegador y la campaña de seguridad del capítulo 9). */
+    public record Fixture(UUID empresa, UUID periodo, UUID periodo2, UUID empresaVacia, UUID completo, UUID basico, UUID sinPermiso, UUID operador) { }
+    public static Fixture sembrar(JdbcTemplate jdbc, PasswordEncoder codificador, String clave) {
         UUID empresa=UUID.randomUUID(),periodo=UUID.randomUUID(),periodo2=UUID.randomUUID(),empresaVacia=UUID.randomUUID(),ruta=UUID.randomUUID(),version=UUID.randomUUID(),
              vehiculo=UUID.randomUUID(),vv=UUID.randomUUID(),persona=UUID.randomUUID(),vp=UUID.randomUUID();
         String s=empresa.toString().substring(0,8);

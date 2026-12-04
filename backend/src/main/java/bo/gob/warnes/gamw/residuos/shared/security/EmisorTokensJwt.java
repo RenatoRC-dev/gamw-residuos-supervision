@@ -43,6 +43,7 @@ public class EmisorTokensJwt {
         // Versión 0 = cuenta heredada sin cambios de credencial: el token conserva exactamente su forma anterior.
         if (versionCredencial > 0) constructor.claim(CLAIM_VERSION_CREDENCIAL, versionCredencial);
         JwtClaimsSet claims = constructor
+                .id(UUID.randomUUID().toString()) // V30: identificador para revocar este token al cerrar sesión.
                 .issuer(propiedades.emisor())
                 .subject(usuarioId.toString())
                 .issuedAt(emitidoEn)

@@ -1,7 +1,9 @@
 import { SeleccionContextoHistorico } from '../componentes/SeleccionContextoHistorico';
+import { CentroReportes } from '../componentes/CentroReportes';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
+import { EncabezadoPagina } from '../../../shared/ui/Institucional';
 import { apiReportesServicio, validarFiltrosReporte, type FiltrosReporte, type ReporteServicio } from '../api/reportesServicio';
 
 const fecha = (v: string | null) => (v ? new Date(v).toLocaleString('es-BO', { timeZone: 'America/La_Paz' }) : '—');
@@ -14,9 +16,9 @@ const VACIO: FiltrosReporte = { desde: '', hasta: '', periodoId: '', empresaId: 
 /** CU-30 (corte descriptivo): recuentos de registros conservados. Sin porcentajes, cumplimiento, KPIs ni exportación. */
 export function PaginaReportesServicio() {
   const { sesion } = useSesionActual();
-  return <main><Link to="/">Inicio</Link><h1>Reportes descriptivos del servicio</h1>
-    <p>Recuentos de registros conservados, con su definición, fuente y fecha del último registro. No son indicadores oficiales ni expresan cumplimiento.</p>
-    {!sesion ? <p><Link to="/acceso">Autentíquese para consultar.</Link></p> : <Reporte key={sesion.tokenAcceso} />}
+  return <main className="pagina pagina-amplia">
+    <EncabezadoPagina seccion="Consulta institucional" titulo="Reportes descriptivos del servicio" descripcion="Prepare documentos de planificación, operación y revisión municipal con los registros que tiene autorización para consultar." />
+    {!sesion ? <p><Link to="/acceso">Autentíquese para consultar.</Link></p> : <><CentroReportes /><details><summary>Consulta descriptiva y recuentos por fuente</summary><Reporte key={sesion.tokenAcceso} /></details></>}
   </main>;
 }
 
@@ -44,30 +46,41 @@ function Reporte() {
     if (problema) { setError(problema); setReporte(null); return; }
     setAplicados({ ...filtros });
   }
+  const numericos = reporte?.recuentos.filter(r => r.cantidad !== null && r.cantidad !== undefined) ?? [];
+  const maximo = Math.max(1, ...numericos.map(r => r.cantidad ?? 0));
   return <>
-    <form onSubmit={consultar} aria-label="Filtros del reporte">
-      <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>{' '}
-      <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>{' '}
+    <form onSubmit={consultar} aria-label="Filtros del reporte" className="ct-herramientas">
+      <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>
+      <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>
       <SeleccionContextoHistorico valor={filtros} cambiar={c => setFiltros(f => ({...f,...c}))} />
-      <button type="submit" disabled={cargando}>Generar reporte</button>
-      <p>Fechas de servicio en hora de Bolivia. Las referencias provienen del historial autorizado.</p>
+      <button type="submit" className="boton boton-primario" disabled={cargando}>Generar reporte</button>
+      <span className="ct-herramientas-resumen">Fecha de servicio · hora de Bolivia</span>
     </form>
     {error && <p role="alert">{error}</p>}
     {cargando && <p role="status">Consultando registros…</p>}
-    {reporte && <section aria-label="Resultado del reporte">
-      <p>{reporte.naturaleza}</p>
-      <p>Alcance: {reporte.filtros.desde} → {reporte.filtros.hasta} ({reporte.filtros.zonaFechaServicio})
-        {reporte.filtros.empresaId ? ' · empresa seleccionada' : ''}{reporte.filtros.periodoId ? ' · período seleccionado' : ''}
-        {' '}· generado {fecha(reporte.generadoEn)}</p>
-      <table><thead><tr><th>Recuento</th><th>Cantidad</th><th>Estado</th><th>Último registro</th><th>Definición y fuente</th></tr></thead>
+    {!reporte && !cargando && !error && <p className="ct-suave">Defina el rango (o la empresa y el período) y genere el reporte.</p>}
+    {reporte && <section aria-label="Resultado del reporte" className="ct-reporte">
+      <p className="ct-sig-resumen"><span><strong>{reporte.filtros.desde} → {reporte.filtros.hasta}</strong> ({reporte.filtros.zonaFechaServicio})</span>
+        {reporte.filtros.empresaId && <span>Empresa seleccionada</span>}{reporte.filtros.periodoId && <span>Período seleccionado</span>}
+        <span>Generado {fecha(reporte.generadoEn)}</span></p>
+      <p className="ct-suave">{reporte.naturaleza}</p>
+      {numericos.length > 0 && <figure className="ct-tarjeta ct-grafico" aria-labelledby="titulo-recuentos">
+        <figcaption id="titulo-recuentos"><strong>Recuentos del alcance</strong> <span className="ct-suave">· registros conservados; las fuentes sin acceso no se dibujan</span></figcaption>
+        <ul className="ct-barras" role="list">{numericos.map(r => <li key={r.clave} title={`${r.nombre}: ${r.cantidad}`}>
+          <span className="ct-barras-nombre">{r.nombre}</span>
+          <span className="ct-barras-pista" aria-hidden="true"><span className="ct-barras-valor" style={{ width: `${((r.cantidad ?? 0) / maximo) * 100}%` }} /></span>
+          <span className="ct-barras-cifra">{r.cantidad}</span></li>)}</ul>
+      </figure>}
+      <div className="ct-tabla-contenedor"><table><thead><tr><th>Recuento</th><th>Cantidad</th><th>Estado</th><th>Último registro</th><th>Definición y fuente</th></tr></thead>
         <tbody>{reporte.recuentos.map(r => <tr key={r.clave} data-recuento={r.clave}>
           <th scope="row">{r.nombre}</th>
           <td>{r.cantidad ?? '—'}</td>
           <td>{ETIQUETA[r.estado] ?? r.estado}</td>
           <td>{fecha(r.ultimoRegistro)}</td>
-          <td>{r.definicion}{r.nota ? ` ${r.nota}` : ''}</td>
-        </tr>)}</tbody></table>
-      <ul aria-label="Limitaciones">{reporte.limitaciones.map(l => <li key={l}>{l}</li>)}</ul>
+          <td>{r.definicion}{r.nota ? ` ${r.nota}` : ''} <span className="ct-suave">Fuente: {r.fuente}.</span></td>
+        </tr>)}</tbody></table></div>
+      <h3 className="ct-subtitulo">Limitaciones</h3>
+      <ul aria-label="Limitaciones" className="ct-suave">{reporte.limitaciones.map(l => <li key={l}>{l}</li>)}</ul>
     </section>}
   </>;
 }

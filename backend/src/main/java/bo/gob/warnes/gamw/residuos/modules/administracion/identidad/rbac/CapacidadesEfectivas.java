@@ -24,7 +24,7 @@ public class CapacidadesEfectivas {
         Map<String,String> individuales=Map.ofEntries(
             Map.entry("/administracion/usuarios","USUARIOS_CONSULTAR"),Map.entry("/rutas","RUTAS_CONSULTAR"),Map.entry("/jornadas","JORNADAS_CONSULTAR"),
             Map.entry("/referencias","REFERENCIA_ESPACIAL_CONSULTAR"),Map.entry("/monitoreo","MONITOREO_JORNADA_CONSULTAR"),
-            Map.entry("/trayectorias","TRAYECTORIA_JORNADA_CONSULTAR"),Map.entry("/fiscalizacion","FISCALIZACION_CONSULTAR"),
+            Map.entry("/trayectorias","TRAYECTORIA_JORNADA_CONSULTAR"),Map.entry("/monitoreo/mapa-dia","TRAYECTORIA_JORNADA_CONSULTAR"),Map.entry("/fiscalizacion","FISCALIZACION_CONSULTAR"),
             Map.entry("/correctivas","CORRECTIVA_CONSULTAR"),Map.entry("/historial-servicio","JORNADAS_CONSULTAR"),Map.entry("/reportes-servicio","JORNADAS_CONSULTAR"));
         individuales.forEach((ruta,p)->vistas.put(ruta,municipales.contains(p)));
         vistas.put("/operadores",municipales.stream().anyMatch(Set.of("EMPRESAS_CONSULTAR","PERSONAS_CONSULTAR","VEHICULOS_CONSULTAR","PERIODOS_CONSULTAR")::contains));
@@ -38,6 +38,7 @@ public class CapacidadesEfectivas {
               AND c.permiso IN ('JORNADA_ASIGNAR','PERSONAL_EMPRESA_GESTIONAR','CUENTAS_EMPRESA_APROVISIONAR') AND p.activo AND e.activo AND p.fecha_fin>=(now() AT TIME ZONE 'America/La_Paz')::date)
             """,Boolean.class,actor.usuarioId())));
         vistas.put("/empresa/correctivas",periodos.stream().anyMatch(p->p.get("permiso").equals("CORRECTIVA_CONSULTAR")));
+        vistas.put("/empresa/monitoreo",periodos.stream().anyMatch(p->p.get("permiso").equals("GPS_EMPRESA_CONSULTAR")));
         return Map.of("rbacQaHabilitado",db.queryForObject("SELECT rbac_qa_activo()",Boolean.class),"municipales",municipales,"periodos",periodos,"vistas",vistas);
     }
 }

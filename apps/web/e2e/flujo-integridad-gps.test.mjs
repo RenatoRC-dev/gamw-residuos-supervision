@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { irA, esperarSinAutorizacion, estadoApi, esComprobacionDeAcceso, sinEnlaceEnInicio } from './navegacion.mjs';
+import { abrirParametros, referenciaJornada, muestras, parametroUsado } from './revisionGps.mjs';
 
 // Únicamente vía IntegridadGpsNavegadorIT. CU-17 (A3): revisión técnica de continuidad e integridad de evidencia GPS con JWT y permiso municipal
 // GPS_INTEGRIDAD_REVISAR. Umbrales PROVISIONALES (no se inventan políticas). Las señales son para revisión humana: no son sanciones, fraude ni incumplimiento.
@@ -28,7 +29,7 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
@@ -37,8 +38,7 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.getByRole('heading', { name: 'Revisión técnica de evidencia GPS' }).waitFor();
   };
   const revisar = async jornada => {
-    if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
-    await page.getByLabel('Referencia de jornada').fill(jornada);
+    await referenciaJornada(page, jornada);
     const respuesta = page.waitForResponse(r => r.url().includes('/api/revision-gps/') && !esComprobacionDeAcceso(r.url()));
     await page.getByRole('button', { name: 'Revisar muestras recibidas' }).click();
     return (await respuesta).status();
@@ -48,6 +48,7 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     await page.goto(new URL('/acceso', base).href);
     await ingresar(d.revisor);
     await abrir();
+    await abrirParametros(page);
     await page.getByText('Umbrales técnicos PROVISIONALES, no contractuales').waitFor();
     assert.equal(await page.getByLabel('Revisión').inputValue(), 'integridad');
 
@@ -64,16 +65,17 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     // ---- Jornada con huecos antes/entre/después, precisión, recepción diferida/anterior, mismo instante y salto ----
     assert.equal(await revisar(d.j.principal), 200);
     await page.locator('[data-estado="REVISION_TECNICA"]').waitFor();
-    await page.getByText('Muestras recibidas 6; analizadas 6.', { exact: false }).waitFor();
-    await page.getByText('Solo se evalúa la evidencia recibida; pueden faltar capturas offline.').waitFor();
-    await page.getByText('Ubicación simulada, permisos GPS y eventos del dispositivo: NO DISPONIBLES; no se inventan.').waitFor();
-    assert.ok((await page.getByText('Parámetros efectivamente usados:', { exact: false }).innerText()).includes('"huecoSegundos":60'));
+    await muestras(page, 6, 6);
+    await page.getByText('solo se evalúa la evidencia recibida y pueden faltar capturas offline', { exact: false }).waitFor();
+    // Parámetros efectivamente usados y metadatos del dispositivo: en el diagnóstico del cálculo.
+    assert.equal(await parametroUsado(page, 'Separación temporal (s)'), '60');
+    await page.getByText('Ubicación simulada, permisos GPS y eventos del dispositivo: NO DISPONIBLES; no se inventan.', { exact: false }).waitFor();
     assert.deepEqual(await tipos(), d.esperados.principal, 'Señales esperadas con los umbrales explícitos.');
     for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.estado))) assert.equal(e, 'POR_REVISAR', 'Todas quedan por revisar; ninguna es dictamen.');
     const fila = t => page.locator(`tbody tr[data-tipo="${t}"]`);
-    assert.match(await fila('INICIO_SIN_MUESTRAS').first().innerText(), /200 s/);
+    assert.match(await fila('INICIO_SIN_MUESTRAS').first().innerText(), /3 min 20 s/); // 200 s en formato legible
     assert.match(await fila('PRECISION_LIMITADA').innerText(), /80 m/);
-    const salto = Number((await fila('SALTO_POR_REVISAR').locator('td').nth(3).innerText()).split(' ')[0]);
+    const salto = Number((await fila('SALTO_POR_REVISAR').locator('td[data-etiqueta="Medición"]').innerText()).split(' ')[0]);
     assert.ok(salto > 120, `Velocidad candidata ${salto} km/h supera el umbral provisional.`);
     await fila('FIN_SIN_MUESTRAS_RECIENTES').getByText('No se rellena el intervalo ni se presupone GPS detenido.').waitFor();
     await fila('RECEPCION_ANTERIOR_CAPTURA').getByText('Revisar relojes; no prueba manipulación.').waitFor();
@@ -86,7 +88,7 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     // ---- Cero muestras (con INICIO) y una sola muestra: indeterminado, no dictamen ----
     assert.equal(await revisar(d.j.cero), 200);
     await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE"]').waitFor();
-    await page.getByText('Muestras recibidas 0; analizadas 0.', { exact: false }).waitFor();
+    await muestras(page, 0, 0);
     assert.equal(await page.getByText(/\b(cumple|incumple)\b/i).count(), 0);
     assert.equal(await revisar(d.j.una), 200);
     await page.locator('[data-estado="EVIDENCIA_INSUFICIENTE"]').waitFor();
@@ -106,7 +108,7 @@ test('CU-17: A3 revisa integridad GPS (huecos, precisión, recepción, salto, in
     // ================= A4 y cuenta sin permiso =================
     for (const nombre of [d.operador, d.sinPermiso]) {
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-      await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+      await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
       const token = await ingresar(nombre);
       // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin formulario ni datos.

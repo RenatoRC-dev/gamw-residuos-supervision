@@ -1,0 +1,12 @@
+{
+ "_comentario": "Valores por defecto de .local/qa/instancia.json (se crea en la primera preparación). Para otra instalación en la misma máquina defina antes las variables GAMW_DB_CONTENEDOR, GAMW_COMPOSE_PROYECTO, GAMW_DB_VOLUMEN, GAMW_DB_RED, GAMW_DB_PUERTO, GAMW_QA_API_PUERTO, GAMW_QA_WEB_PUERTO, GAMW_DEMO_API_PUERTO y GAMW_DEMO_WEB_PUERTO (y GAMW_LOCAL_DIR para otro directorio de estado).",
+ "contenedor": "gamw-qa-local-db",
+ "proyecto": "gamw-qa-local",
+ "volumen": "gamw_qa_local_datos",
+ "red": "gamw_qa_local_red",
+ "puertoBd": 55433,
+ "qaApi": 18080,
+ "qaWeb": 15173,
+ "demoApi": 18081,
+ "demoWeb": 15174
+}

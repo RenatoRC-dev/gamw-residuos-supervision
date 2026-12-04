@@ -10,7 +10,7 @@ const propuestas:Record<string,{nombre:string;descripcion:string}>={
 };
 // Alias de presentación sobre los nombres de plantillas existentes; nunca se usa para autorizar o inferir roles de cuentas.
 export const nombrePerfil=(r:Pick<RolQa,'nombre'>)=>propuestas[r.nombre]?.nombre??r.nombre;
-export const descripcionPerfil=(r:RolQa)=>propuestas[r.nombre]?.descripcion??(r.permisos.length?`Acceso configurado para ${[...new Set(r.permisos.map(areaPermiso))].join(', ').toLowerCase()}.`:'Sin permisos adicionales; el acceso depende de las asignaciones operativas.');
+export const descripcionPerfil=(r:RolQa)=>propuestas[r.nombre]?.descripcion??(r.permisos.length?`Acceso configurado para ${[...new Set(r.permisos.map(areaPermiso))].join(', ').toLowerCase()}.`:(r.alcance==='ASIGNACION'?'Acceso operativo móvil: ve sus jornadas asignadas, el vehículo y la ruta de cada jornada, registra inicio y fin, envía GPS e incidencias. No incluye funciones administrativas web.':'Sin permisos adicionales; el acceso depende de las asignaciones operativas.'));
 export function areaPermiso(p:string) {
  if(p==='JORNADAS_CONSULTAR')return 'Historial, reportes e indicadores';
  if(p.startsWith('USUARIOS_')||p==='PERMISOS_ADMINISTRAR'||/^(EMPRESAS|PERSONAS|VEHICULOS|PERIODOS)_/.test(p))return 'Administración institucional';

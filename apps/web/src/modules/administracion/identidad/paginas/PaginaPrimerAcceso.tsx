@@ -30,13 +30,17 @@ export function PaginaPrimerAcceso() {
     if (fallo) { setError(fallo); setActual(''); } else { setActual(''); setNueva(''); setConfirmacion(''); }
   }
   const tipo = ver ? 'text' : 'password';
-  return <div className="acceso primer-acceso">
+  const cumplidas = reglas.filter(r => r.ok).length;
+  return <div className="acceso primer-acceso ct-acceso">
     <div className="acceso-marca">
       <div className="acceso-marca-contenido">
-        <span className="marca-sello marca-sello-grande"><img src="/branding/civitraza-isotipo.png" alt="" width={44} height={44} /></span>
+        <img className="ct-acceso-logo-claro" src="/branding/civitraza-isotipo.png" alt="" width={56} height={56} />
         <p className="acceso-producto">CiviTraza</p>
         <p className="acceso-lema">Proteja su cuenta institucional.</p>
-        <p className="acceso-contexto">Recibió una contraseña temporal de un solo uso. Defina ahora una contraseña personal: nadie más la conocerá y la temporal dejará de funcionar.</p>
+        <ul className="acceso-principios">
+          <li><Icono nombre="llave" tamano={20} /><span><strong>Contraseña temporal de un solo uso</strong>Dejará de funcionar al guardar la nueva.</span></li>
+          <li><Icono nombre="escudo" tamano={20} /><span><strong>Contraseña personal</strong>Elíjala usted y no la comparta.</span></li>
+        </ul>
       </div>
     </div>
     <main className="acceso-panel">
@@ -54,6 +58,7 @@ export function PaginaPrimerAcceso() {
           <label htmlFor={`${id}-c`}>Confirme la nueva contraseña</label>
           <input id={`${id}-c`} type={tipo} autoComplete="new-password" value={confirmacion} onChange={e => setConfirmacion(e.target.value)} disabled={ocupado} aria-invalid={intentado && !reglas[3].ok} />
           <label className="casilla"><input type="checkbox" checked={ver} onChange={e => setVer(e.target.checked)} />Mostrar contraseñas</label>
+          <div className="ct-progreso-reglas" aria-hidden="true"><span style={{ width: `${(cumplidas / reglas.length) * 100}%` }} /></div>
           <ul className="primer-acceso-reglas" id={`${id}-r`} aria-label="Requisitos de la nueva contraseña">
             {reglas.map(r => <li key={r.texto} className={r.ok ? 'cumple' : undefined}><Icono nombre={r.ok ? 'correcto' : 'info'} tamano={16} />{r.texto}<span className="visualmente-oculto">{r.ok ? ': cumplido' : ': pendiente'}</span></li>)}
           </ul>

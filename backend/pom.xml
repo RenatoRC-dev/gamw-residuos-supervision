@@ -18,6 +18,9 @@
     <java.version>21</java.version>
   </properties>
   <dependencies>
+    <!-- CU-30: documentos en memoria, Apache License 2.0; sin almacenamiento permanente. -->
+    <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>3.0.8</version></dependency>
+    <dependency><groupId>org.apache.poi</groupId><artifactId>poi-ooxml</artifactId><version>6.0.0</version></dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>

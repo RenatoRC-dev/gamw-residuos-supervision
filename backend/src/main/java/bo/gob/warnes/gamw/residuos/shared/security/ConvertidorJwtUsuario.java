@@ -38,7 +38,17 @@ public class ConvertidorJwtUsuario implements Converter<Jwt, AbstractAuthenticat
         var estado = usuarios.estadoCredencial(usuario.id());
         if (estado == null) estado = RepositorioUsuarios.EstadoCredencial.HEREDADA;
         if (version(jwt) != estado.version()) throw new InvalidBearerTokenException("La credencial cambió; inicie sesión nuevamente.");
+        // V30: el token cuya sesión se cerró queda revocado aunque su firma y vigencia sigan siendo válidas.
+        UUID jti = jti(jwt);
+        if (jti != null && usuarios.tokenRevocado(jti)) throw new InvalidBearerTokenException("La sesión fue cerrada; inicie sesión nuevamente.");
         return new AutenticacionUsuario(jwt, UsuarioAutenticado.desde(usuario), estado.cambioRequerido());
+    }
+
+    /** Tokens anteriores a V30 no tienen jti: no pueden revocarse individualmente y expiran por su vigencia. */
+    public static UUID jti(Jwt jwt) {
+        String id = jwt.getId();
+        if (id == null) return null;
+        try { return UUID.fromString(id); } catch (IllegalArgumentException error) { throw new InvalidBearerTokenException("Identificador de token inválido."); }
     }
 
     private static int version(Jwt jwt) {

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
+import { EncabezadoPagina } from '../../../shared/ui/Institucional';
 import { apiBitacora, ENTIDADES, validarFiltrosBitacora, type DetalleEvento, type EventoBitacora, type FiltrosBitacora } from '../api/bitacora';
 
 const VACIO: FiltrosBitacora = { desde: '', hasta: '', actorId: '', accion: '', entidadTipo: '', entidadId: '' };
@@ -19,8 +20,8 @@ function mensaje(e: unknown) {
 export function PaginaBitacora() {
   const { sesion } = useSesionActual();
   const [parametros, setParametros] = useSearchParams();
-  return <main><Link to="/">Inicio</Link><h1>Bitácora de acciones relevantes</h1>
-    <p>Consulta de solo lectura de eventos ya registrados. No se pueden editar ni eliminar eventos. Es independiente del historial operativo del servicio (CU-29).</p>
+  return <main className="pagina pagina-amplia">
+    <EncabezadoPagina seccion="Administración" titulo="Bitácora de acciones relevantes" descripcion="Eventos registrados, de solo lectura: no se editan ni se eliminan." />
     {!sesion ? <p><Link to="/acceso">Autentíquese para consultar.</Link></p>
       : <Bitacora key={sesion.tokenAcceso} eventoId={parametros.get('evento') ?? ''} elegir={id => setParametros(id ? { evento: id } : {})} />}
   </main>;
@@ -52,39 +53,42 @@ function Bitacora({ eventoId, elegir }: { eventoId: string; elegir: (id: string)
     if (problema) { setError(problema); setLista(null); return; }
     setError(''); setDesplazamiento(0); setAplicados({ ...filtros });
   }
-  if (eventoId) return <DetalleEventoBitacora id={eventoId} volver={() => elegir('')} />;
+  if (eventoId && !lista) return <DetalleEventoBitacora id={eventoId} volver={() => elegir('')} />;
   return <>
-    <form onSubmit={buscar} aria-label="Filtros de bitácora">
-      <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>{' '}
-      <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>{' '}
-      <label>Actor (ID de usuario) <input value={filtros.actorId} onChange={e => setFiltros({ ...filtros, actorId: e.target.value })} /></label>{' '}
-      <label>Acción <input value={filtros.accion} onChange={e => setFiltros({ ...filtros, accion: e.target.value })} placeholder="p. ej. PERMISO_OTORGAR" /></label>{' '}
+    <form onSubmit={buscar} aria-label="Filtros de bitácora" className="ct-herramientas">
+      <label>Desde <input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} /></label>
+      <label>Hasta <input type="date" value={filtros.hasta} onChange={e => setFiltros({ ...filtros, hasta: e.target.value })} /></label>
+      <label>Acción <input value={filtros.accion} onChange={e => setFiltros({ ...filtros, accion: e.target.value })} placeholder="Acción registrada" /></label>
       <label>Entidad <select value={filtros.entidadTipo} onChange={e => setFiltros({ ...filtros, entidadTipo: e.target.value })}>
-        <option value="">(todas)</option>{ENTIDADES.map(t => <option key={t} value={t}>{t}</option>)}</select></label>{' '}
-      <label>ID de entidad <input value={filtros.entidadId} onChange={e => setFiltros({ ...filtros, entidadId: e.target.value })} /></label>{' '}
-      <button type="submit" disabled={cargando}>Buscar</button>{' '}
-      <button type="button" onClick={() => { setFiltros(VACIO); setAplicados(null); setLista(null); setError(''); }}>Limpiar</button>
-      <p>Fechas en America/La_Paz. El catálogo de acciones y la retención son definiciones institucionales pendientes: se muestran las acciones tal como fueron registradas.</p>
+        <option value="">(todas)</option>{ENTIDADES.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
+      <span className="ct-encabezado-acciones"><button type="submit" className="boton boton-primario" disabled={cargando}>Buscar</button>
+      <button type="button" className="boton boton-secundario" onClick={() => { setFiltros(VACIO); setAplicados(null); setLista(null); setError(''); }}>Limpiar</button></span>
+      <details className="ct-ayuda-filtros"><summary>Filtros por identificador técnico</summary>
+        <label>Actor (ID de usuario) <input value={filtros.actorId} onChange={e => setFiltros({ ...filtros, actorId: e.target.value })} /></label>
+        <label>ID de entidad <input value={filtros.entidadId} onChange={e => setFiltros({ ...filtros, entidadId: e.target.value })} /></label>
+        <p className="ct-suave">Fechas en hora de Bolivia. El catálogo de acciones y la retención están pendientes de definición institucional; se muestran las acciones tal como fueron registradas.</p>
+      </details>
     </form>
     {error && <p role="alert">{error}</p>}
     {cargando && <p role="status">Consultando bitácora…</p>}
-    {!aplicados && !error && <p>Defina filtros (o ninguno) y pulse Buscar.</p>}
+    {!aplicados && !error && <p className="ct-suave">Defina filtros (o ninguno) y pulse Buscar.</p>}
     {lista && lista.length === 0 && <p role="status">No hay eventos para esos filtros. No se creó ni modificó ningún registro.</p>}
-    {lista && lista.length > 0 && <>
-      <table><thead><tr><th>Fecha y hora</th><th>Actor</th><th>Acción</th><th>Entidad</th><th>Origen</th><th /></tr></thead>
-        <tbody>{lista.map(ev => <tr key={ev.id}>
+    {lista && lista.length > 0 && <div className="ct-maestro" data-detalle={eventoId ? 'abierto' : undefined}><div>
+      <div className="ct-tabla-contenedor"><table><thead><tr><th>Fecha y hora</th><th>Actor</th><th>Acción</th><th>Entidad</th><th>Origen</th><th /></tr></thead>
+        <tbody>{lista.map(ev => <tr key={ev.id} aria-selected={ev.id === eventoId}>
           <td>{formato(ev.ocurridoEn)}</td>
           <td>{ev.atribucion === 'USUARIO_AUTENTICADO' ? (ev.actorNombreUsuario ?? ev.actorUsuarioId) : <em>{ATRIBUCION[ev.atribucion]}</em>}</td>
           <td>{ev.accion}</td><td>{ev.entidadTipo} · {ev.entidadId}</td><td>{ev.fuente}</td>
-          <td><button type="button" onClick={() => elegir(ev.id)}>Ver detalle</button></td></tr>)}</tbody></table>
-      <p>
+          <td><button type="button" className="boton-tabla" onClick={() => elegir(ev.id)}>Ver detalle</button></td></tr>)}</tbody></table></div>
+      <p className="ct-paginacion">
         <button type="button" disabled={desplazamiento === 0 || cargando} onClick={() => setDesplazamiento(Math.max(0, desplazamiento - 50))}>Anterior</button>{' '}
         <button type="button" disabled={siguiente === null || cargando} onClick={() => siguiente !== null && setDesplazamiento(siguiente)}>Siguiente</button>
-      </p></>}
+      </p></div>
+      {eventoId && <DetalleEventoBitacora key={eventoId} id={eventoId} volver={() => elegir('')} lateral />}</div>}
   </>;
 }
 
-function DetalleEventoBitacora({ id, volver }: { id: string; volver: () => void }) {
+function DetalleEventoBitacora({ id, volver, lateral = false }: { id: string; volver: () => void; lateral?: boolean }) {
   const [datos, setDatos] = useState<DetalleEvento | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -95,8 +99,8 @@ function DetalleEventoBitacora({ id, volver }: { id: string; volver: () => void 
       .catch(e => { if (!abort.signal.aborted) setError(mensaje(e)); });
     return () => abort.abort();
   }, [id]);
-  return <section aria-label="Detalle de evento">
-    <p><button type="button" onClick={volver}>← Volver a resultados</button></p>
+  return <section aria-label="Detalle de evento" className={lateral ? 'ct-detalle-panel ct-detalle-simple' : undefined}>
+    <p><button type="button" className="boton-enlace" onClick={volver}>{lateral ? 'Cerrar detalle' : '← Volver a resultados'}</button></p>
     {error && <p role="alert">{error}</p>}
     {!datos && !error && <p role="status">Cargando detalle…</p>}
     {datos && <>

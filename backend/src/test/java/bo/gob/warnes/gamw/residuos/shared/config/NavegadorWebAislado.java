@@ -19,6 +19,9 @@ public final class NavegadorWebAislado {
     }
 
     public static void ejecutar(int backend, int web, String archivo) throws Exception {
+        ejecutar(backend,web,archivo,java.util.Map.of());
+    }
+    public static void ejecutar(int backend,int web,String archivo,java.util.Map<String,String> datos) throws Exception {
         Path directorio = Path.of("..", "apps", "web").toAbsolutePath().normalize();
         var vite = new ProcessBuilder("node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
                 "--port", Integer.toString(web), "--strictPort").directory(directorio.toFile())
@@ -27,7 +30,7 @@ public final class NavegadorWebAislado {
         vite.environment().put("VITE_API_BASE_URL", "/api");
         // Estas pruebas operan los módulos locales de desarrollo (perfil desarrollo-local del backend de prueba): el cliente web exige este
         // opt-in explícito desde el endurecimiento H-02 (Vite dev + loopback + bandera). No es autenticación institucional.
-        vite.environment().put("VITE_GAMW_DESARROLLO_LOCAL", "true");
+        vite.environment().put("VITE_GAMW_DESARROLLO_LOCAL", datos.containsKey("GAMW_WEB_TEST_DATOS")?"false":"true");
         vite.environment().put("BACKEND_PROXY_TARGET", "http://127.0.0.1:" + backend);
         Process servidor = vite.start();
         Process navegador = null;
@@ -50,6 +53,7 @@ public final class NavegadorWebAislado {
                     .directory(directorio.toFile()).redirectErrorStream(true);
             prueba.environment().put("GAMW_WEB_INTEGRACION", "true");
             prueba.environment().put("GAMW_WEB_TEST_BASE", "http://127.0.0.1:" + web);
+            prueba.environment().putAll(datos);
             navegador = prueba.start();
             var salida = new java.io.ByteArrayOutputStream();
             final Process proceso = navegador;

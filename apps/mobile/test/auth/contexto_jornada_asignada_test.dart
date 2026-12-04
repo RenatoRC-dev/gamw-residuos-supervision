@@ -135,6 +135,18 @@ Widget _pagina(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('muestra el grupo colectivo del servicio propio sin exigirlo al legado', (tester) async {
+    final servicio = _jornada();
+    servicio['jornadaColectiva'] = {'codigo': 'JOR-SINTETICA', 'nombre': 'Turno coordinado'};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ContextoJornadaAsignada(jornada: servicio))));
+    await tester.tap(find.text('Contexto operativo de la jornada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jornada colectiva: JOR-SINTETICA · Turno coordinado'), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ContextoJornadaAsignada(key: const ValueKey('legado'), jornada: _jornada()))));
+    await tester.tap(find.text('Contexto operativo de la jornada'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('JOR-SINTETICA'), findsNothing);
+  });
   testWidgets(
     'presenta periodo, vehículo y versión histórica exacta sin inventar campos opcionales',
     (tester) async {

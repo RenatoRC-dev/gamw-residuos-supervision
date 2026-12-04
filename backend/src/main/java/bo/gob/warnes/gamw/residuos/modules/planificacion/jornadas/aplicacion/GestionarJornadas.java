@@ -34,6 +34,14 @@ public class GestionarJornadas {
         repositorio.insertar(jornada);
         return vista(jornada);
     }
+    /** CR-JOR-01: servicio individual creado dentro de una jornada colectiva, con las mismas validaciones que {@link #crear}. */
+    @Transactional
+    public VistaJornada crearEnColectiva(Programacion datos,UUID jornadaColectivaId) {
+        referencias.validarProgramacion(datos.periodoServicioId(),datos.rutaVersionId(),datos.inicioProgramado());
+        var jornada = datos.jornada(UUID.randomUUID(),null,null,ahora());
+        repositorio.insertarEnColectiva(jornada,jornadaColectivaId);
+        return vista(jornada);
+    }
     @Transactional
     public VistaJornada reprogramar(UUID id,Programacion datos,String motivo) {
         var anterior = buscar(id,true);

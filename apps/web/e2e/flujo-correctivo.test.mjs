@@ -2,7 +2,7 @@ import { seleccionarReferencia } from './interfaz.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { elegirJornadaPaginada } from './paginacion.mjs';
+import { irA } from './navegacion.mjs';
 
 // Únicamente vía FlujoMunicipalNavegadorIT. Fase 1: el fiscalizador solicita la acción correctiva en la interfaz. La atención de la empresa se
 // registra por REST (no por la UI) entre fases. Fase 2: el fiscalizador verifica en la interfaz con una categoría SINTÉTICA de prueba (no oficial)
@@ -30,18 +30,20 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
     const respuesta = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await respuesta).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   // La sesión vive solo en memoria: se navega con enlaces de la aplicación, sin recargar.
   const abrirCorrectivas = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Incidencias y actuaciones correctivas' }).click();
-    await elegirJornadaPaginada(page, 'Jornada', 'Siguiente', jornada);
+    await page.getByRole('heading', { name: 'Incidencias y acciones correctivas', level: 1 }).waitFor();
+    // El directorio filtra por fecha de servicio; el expediente de la jornada se abre por su enlace directo.
+    await irA(page, `/correctivas?jornada=${jornada}`);
     await page.getByRole('heading', { name: 'Incidencias operativas' }).waitFor();
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -50,13 +52,10 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
     await page.getByRole('link', { name: 'Atender correctivas de periodos autorizados' }).click();
     await page.getByRole('heading', { name: 'Atención empresarial de acciones correctivas' }).waitFor();
   };
-  // Número de opciones del selector de acciones (incluye el marcador «Seleccione»), tras terminar la consulta de acciones autorizadas.
+  // Número de acciones ofrecidas en el directorio único de solicitudes (una fila por acción), tras terminar la consulta autorizada.
   const opcionesAcciones = async () => {
     await page.getByText('Consultando acciones autorizadas…').waitFor({ state: 'detached' });
-    return page.evaluate(() => {
-      const etiqueta = [...document.querySelectorAll('label')].find(l => l.textContent.startsWith('Acción correctiva'));
-      return etiqueta.querySelector('select').options.length;
-    });
+    return page.getByRole('table', { name: 'Solicitudes correctivas recibidas' }).locator('tr[data-accion]').count();
   };
   // CU-22 (actor A4): la atención se registra por la INTERFAZ real con JWT y concesión de periodo.
   const operadorA4 = async () => {
@@ -66,8 +65,8 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
     page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/empresa/correctivas/') && r.url().endsWith('/respuestas')) cuerpos.push(r.postData()); });
     await ingresar(operador);
     await abrirAtencionEmpresarial();
-    assert.equal(await opcionesAcciones(), 2, 'Solo la acción del periodo concedido (más el marcador).');
-    await seleccionarReferencia(page, 'Solicitud correctiva', { index: 1 });
+    assert.equal(await opcionesAcciones(), 1, 'Solo la acción del periodo concedido.');
+    await page.locator('tr[data-accion]').first().getByRole('button', { name: 'Abrir', exact: true }).click();
     await page.getByRole('heading', { name: 'Solicitud municipal' }).waitFor();
     await page.locator('section p', { hasText: 'Retirar el bloqueo y comunicar la evidencia de atención.' }).waitFor(); // solicitud original conservada
     await page.getByText('Sin respuesta empresarial registrada.').waitFor();
@@ -101,7 +100,7 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
     await salir();
     await ingresar(otro);
     await abrirAtencionEmpresarial();
-    assert.equal(await opcionesAcciones(), 1, 'Solo el marcador: ninguna acción de otro periodo.');
+    assert.equal(await opcionesAcciones(), 0, 'Ninguna acción de otro periodo.');
     await page.getByText('No hay acciones disponibles en los periodos expresamente concedidos.').waitFor();
   };
   try {
@@ -122,10 +121,10 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
       await page.getByLabel('Corrección requerida').fill('Retirar el bloqueo y comunicar la evidencia de atención.');
       await page.getByRole('button', { name: 'Registrar solicitud' }).click();
       await page.getByText('Registro confirmado por el servidor; historial anterior conservado.').waitFor();
-      await page.getByRole('heading', { name: /^Acción / }).waitFor();
+      await page.locator('article[data-accion-id]').getByRole('heading', { name: /^Solicitud del / }).waitFor();
       await page.getByText('Sin atención empresarial disponible.', { exact: false }).waitFor();
     } else {
-      await page.getByRole('heading', { name: /^Atención / }).waitFor();
+      await page.locator('section[data-respuesta-id]').getByRole('heading', { name: 'Atención empresarial' }).waitFor();
       await page.getByRole('heading', { name: 'Registrar verificación municipal' }).waitFor();
       await page.getByLabel('Atención a evaluar').selectOption({ index: 1 });
       await page.getByLabel('Resultado aprobado').selectOption({ label: categoria });
@@ -137,7 +136,7 @@ test(`Flujo correctivo (fase ${process.env.GAMW_WEB_TEST_FASE}): solicitud y ver
       assert.equal(await page.getByRole('button', { name: 'Registrar verificación', exact: true }).count(), 0, 'La atención ya evaluada no se vuelve a verificar.');
       // Cuenta que solo puede solicitar: ve el historial, no puede verificar.
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-      await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+      await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
       await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
       await ingresar(solo);

@@ -1,15 +1,16 @@
-import { SeleccionBuscable } from '../../../shared/ui/SeleccionBuscable';
-import { fechaHoraBolivia } from '../../../shared/ui/fecha';
+import { Icono } from '../../../shared/ui/Icono';
+import { fechaFlexible, fechaHoraBolivia, periodoBolivia } from '../../../shared/ui/fecha';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSesionActual } from '../../administracion/identidad/aplicacion/contextoAutenticacion';
 import { correctivasEmpresaApi, type ResumenEmpresa, type DetalleEmpresa, type SoporteEmpresa } from '../api/correctivasEmpresa';
 import { ErrorActuacion } from '../api/actuaciones';
+import { EncabezadoPagina } from '../../../shared/ui/Institucional';
 
 export function PaginaCorrectivasEmpresa() {
   const { sesion, cerrar } = useSesionActual();
-  return <main><Link to="/">Inicio</Link><h1>Atención empresarial de acciones correctivas</h1>
-    <p>Acceso concedido por periodo de servicio, sin herencia automática de empresas ni de periodos históricos.</p>
+  return <main className="pagina pagina-amplia">
+    <EncabezadoPagina seccion="Mi empresa" titulo="Atención empresarial de acciones correctivas" descripcion="Solicitudes municipales de los períodos concedidos: registre la respuesta y su respaldo." />
     {sesion ? <Seleccion key={sesion.tokenAcceso} token={sesion.tokenAcceso} vencer={cerrar} /> : <Link to="/acceso">Inicie sesión.</Link>}
   </main>;
 }
@@ -23,13 +24,21 @@ function Seleccion({ token, vencer }: { token: string; vencer: (m?: string) => v
       .finally(() => { if (!a.signal.aborted) setCargando(false); });
     return () => a.abort();
   }, [token, desde, revision, vencer]);
-  return <><p role="alert">{error}</p>{cargando && <p role="status">Consultando acciones autorizadas…</p>}
+  return <div className="ct-maestro" data-detalle={seleccion ? 'abierto' : undefined}><div><p role="alert">{error}</p>{cargando && <p role="status">Consultando acciones autorizadas…</p>}
     {!cargando && !error && !acciones.length && <p>No hay acciones disponibles en los periodos expresamente concedidos.</p>}
-    <button disabled={cargando} onClick={() => setRevision(n => n + 1)}>Actualizar acceso y acciones</button>
-    <SeleccionBuscable etiqueta="Solicitud correctiva" valor={seleccion} cambiar={setSeleccion} disabled={cargando} opciones={acciones.map(a=>({id:a.id,nombre:a.descripcion,detalle:`${a.razonSocial} - ${fechaHoraBolivia(a.inicioProgramado)}`}))}/>
-    <button disabled={cargando || desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button>
-    <button disabled={cargando || siguiente === null} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button>
-    {seleccion && <Detalle key={`${token}:${seleccion}`} token={token} id={seleccion} vencer={vencer} />}</>;
+    <div className="ct-acciones-detalle"><button className="boton boton-secundario" disabled={cargando} onClick={() => setRevision(n => n + 1)}>Actualizar acceso y acciones</button></div>
+    {/* Directorio único de solicitudes recibidas (sin selector redundante): la fila abre el detalle junto a la lista. */}
+    {!!acciones.length && <div className="ct-tabla-contenedor"><table className="ct-tabla-compacta ct-tabla-evidencia" aria-label="Solicitudes correctivas recibidas">
+      <thead><tr><th scope="col">Recibida</th><th scope="col">Solicitud</th><th scope="col">Jornada</th><th scope="col"><span className="visualmente-oculto">Acción</span></th></tr></thead>
+      <tbody>{acciones.map(a => <tr key={a.id} data-fila="" data-accion={a.id} aria-selected={a.id === seleccion} onClick={e => { if (!(e.target as HTMLElement).closest('button')) setSeleccion(a.id); }}>
+        <td data-etiqueta="Recibida" className="ct-mono">{fechaHoraBolivia(a.creadaEn)}</td>
+        <td data-etiqueta="Solicitud">{a.descripcion}<br /><span className="ct-suave">{a.razonSocial}</span></td>
+        <td data-etiqueta="Jornada" className="ct-mono">{fechaHoraBolivia(a.inicioProgramado)}</td>
+        <td><button type="button" className="boton-tabla" aria-pressed={a.id === seleccion} onClick={() => setSeleccion(a.id)}>Abrir</button></td></tr>)}</tbody></table></div>}
+    <div className="ct-paginacion"><button disabled={cargando || desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button>
+    <button disabled={cargando || siguiente === null} onClick={() => siguiente !== null && setDesde(siguiente)}>Siguiente</button></div></div>
+    {seleccion && <div className="ct-detalle-panel ct-detalle-simple" aria-label="Solicitud seleccionada" role="region"><button type="button" className="boton-icono ct-detalle-cerrar" aria-label="Cerrar detalle" onClick={() => setSeleccion('')}><Icono nombre="cerrar" /></button>
+      <Detalle key={`${token}:${seleccion}`} token={token} id={seleccion} vencer={vencer} /></div>}</div>;
 }
 function Detalle({ token, id, vencer }: { token: string; id: string; vencer: (m?: string) => void }) {
   const [datos, setDatos] = useState<DetalleEmpresa | null>(null), [revision, setRevision] = useState(0), [error, setError] = useState('');
@@ -72,22 +81,26 @@ function Detalle({ token, id, vencer }: { token: string; id: string; vencer: (m?
     <button disabled={ocupado} onClick={() => { setError(''); setRevision(n => n + 1); }}>Actualizar historial</button>
     {!datos ? <p>Detalle no disponible o cargando.</p> : <>
       <h2>Solicitud municipal</h2><p>{datos.solicitud.descripcion}</p>
-      <p>Solicitud {datos.solicitud.id} · solicitante {datos.solicitud.usuarioId} · {datos.solicitud.creadaEn}</p>
-      <p>Empresa {datos.contexto.empresa.razonSocial} ({datos.contexto.empresa.id}) · periodo {datos.contexto.periodo.id}: {datos.contexto.periodo.fechaInicio} — {datos.contexto.periodo.fechaFin}</p>
-      <p>Jornada {datos.contexto.jornada.id} · {datos.contexto.jornada.inicioProgramado} — {datos.contexto.jornada.finProgramado ?? 'Sin fin programado'}</p>
-      <p>Ruta {datos.contexto.ruta.codigo} · {datos.contexto.ruta.nombre} · versión histórica {datos.contexto.rutaVersion.numeroVersion} ({datos.contexto.rutaVersion.id})</p>
-      <h3>Antecedente compartido</h3><p>{datos.antecedente.tipo.toLowerCase().replaceAll('_',' ')} · {datos.antecedente.fecha}</p><p>{datos.antecedente.descripcion}</p>
+      <dl className="ct-detalle-lista">
+        <dt>Solicitada</dt><dd>{fechaHoraBolivia(datos.solicitud.creadaEn)}</dd>
+        <dt>Empresa</dt><dd>{datos.contexto.empresa.razonSocial}</dd>
+        <dt>Período</dt><dd>{periodoBolivia(datos.contexto.periodo.fechaInicio, datos.contexto.periodo.fechaFin)}</dd>
+        <dt>Jornada</dt><dd>{fechaHoraBolivia(datos.contexto.jornada.inicioProgramado)}{datos.contexto.jornada.finProgramado ? ` – ${fechaHoraBolivia(datos.contexto.jornada.finProgramado)}` : ''}</dd>
+        <dt>Ruta</dt><dd>{datos.contexto.ruta.codigo} · {datos.contexto.ruta.nombre} · versión histórica {datos.contexto.rutaVersion.numeroVersion}</dd>
+      </dl>
+      <h3>Antecedente compartido</h3><p>{datos.antecedente.tipo.toLowerCase().replaceAll('_',' ')} · {fechaFlexible(datos.antecedente.fecha)}</p><p>{datos.antecedente.descripcion}</p>
       <h3>Soporte histórico disponible</h3>{!datos.evidenciasDisponibles.length && <p>Sin archivos compartidos por el antecedente.</p>}
       {datos.evidenciasDisponibles.map(e => <article key={e.id}><p>{e.nombreOriginal} · {e.descripcion} · procedencia: {e.origen}</p>
-        <p>Captura declarada {e.capturadaEn ?? 'No disponible'} · incorporación {e.incorporadaEn} · SHA-256 {e.sha256}</p>
-        <button onClick={() => descargar(e)}>Descargar evidencia {e.id}</button></article>)}
+        <p>Captura declarada {e.capturadaEn ? fechaHoraBolivia(e.capturadaEn) : 'No disponible'} · incorporación {fechaHoraBolivia(e.incorporadaEn)}</p>
+        <details className="ct-avanzado"><summary>Integridad del archivo</summary><p className="ct-mono">SHA-256 {e.sha256}</p></details>
+        <button data-evidencia={e.id} onClick={() => descargar(e)}>Descargar {e.nombreOriginal}</button></article>)}
       <h3>Atenciones anteriores</h3>{!datos.respuestas.length && <p>Sin respuesta empresarial registrada.</p>}
-      {datos.respuestas.map(r => <article key={r.id}><h4>Respuesta {r.id}</h4><p>{r.descripcion}</p><p>{r.evidenciaDeclarada}</p>
-        <p>Autor {r.usuarioId} · comunicada {r.comunicadaEn} · recibida {r.registradaEn}</p>
-        <p>Evidencias referenciadas: {r.evidenciasReferenciadas.join(', ') || 'Ninguna'}</p></article>)}
+      {datos.respuestas.map((r, i) => <article key={r.id} data-respuesta={r.id} data-autor={r.usuarioId}><h4>Respuesta {i + 1}</h4><p>{r.descripcion}</p><p>{r.evidenciaDeclarada}</p>
+        <p>Comunicada {fechaHoraBolivia(r.comunicadaEn)} · recibida {fechaHoraBolivia(r.registradaEn)}</p>
+        <p>Evidencias referenciadas: {r.evidenciasReferenciadas.map(id => datos.evidenciasDisponibles.find(e => e.id === id)?.nombreOriginal ?? 'Documento del antecedente').join(', ') || 'Ninguna'}</p></article>)}
       <h3>Verificaciones municipales registradas</h3>{!datos.verificaciones.length && <p>Sin verificación; la atención no se declara validada automáticamente.</p>}
-      {datos.verificaciones.map(v => <article key={v.id}><p>{v.resultado} · {v.observaciones}</p>
-        <p>Respuesta {v.respuestaId} · fiscalizador {v.usuarioId} · {v.registradaEn} · política {v.referenciaAprobacion}</p></article>)}
+      {datos.verificaciones.map(v => <article key={v.id} data-respuesta-evaluada={v.respuestaId} data-autor={v.usuarioId}><p>{v.resultado} · {v.observaciones}</p>
+        <p>Registrada {fechaHoraBolivia(v.registradaEn)} · política {v.referenciaAprobacion}</p></article>)}
       {datos.puedeResponder ? <FormularioRespuesta datos={datos} ocupado={ocupado} enviar={responder} /> : <p>Consulta únicamente: no hay concesión vigente de respuesta para esta jornada.</p>}
     </>}
   </section>;

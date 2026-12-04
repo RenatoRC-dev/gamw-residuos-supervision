@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { relacionarJornada, abrirDetalleHistorico } from './navegacion.mjs';
 
 // Únicamente vía FlujoMunicipalNavegadorIT. CU-26 (A3): registro de un reclamo recibido por canal institucional, por la interfaz real con JWT y
 // permiso RECLAMO_REGISTRAR. Sin anexos, sin catálogo oficial de canales, sin validación (CU-27) ni portal ciudadano (CU-25).
@@ -29,9 +30,10 @@ test('CU-26: A3 registra reclamos (sin y con jornada) en el navegador, idempoten
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Gestionar reclamos institucionales y puntos críticos' }).click();
+    await page.getByRole('button', { name: 'Nuevo reclamo', exact: true }).click(); // registro bajo demanda
     const formulario = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Registrar reclamo recibido' }) });
     await formulario.waitFor();
     // La interfaz no ofrece validar ni revisar con este permiso.
@@ -71,8 +73,11 @@ test('CU-26: A3 registra reclamos (sin y con jornada) en el navegador, idempoten
     await page.getByText('Registro confirmado; origen e historia conservados.').waitFor();
     assert.equal(cuerpos.length, 2, 'Un envío fallido y un reintento.');
     assert.ok(solicitud(cuerpos[0]) && solicitud(cuerpos[0]) === solicitud(cuerpos[1]), 'El reintento reenvía la misma solicitud.');
-    await page.getByRole('heading', { name: /^Reclamo [0-9a-f-]{36}$/ }).waitFor();
-    await page.getByText('jornada original No identificada', { exact: false }).waitFor();
+    // Detalle del reclamo registrado: identidad conservada como atributo (sin UUID visible) y jornada no identificada.
+    const detalle = page.locator('section[aria-label="Detalle del reclamo"][data-reclamo-id]');
+    await detalle.getByRole('heading', { name: 'Reclamo recibido' }).waitFor();
+    assert.equal(await detalle.getAttribute('data-jornada-id'), null, 'Sin jornada original.');
+    await detalle.getByText('No identificada', { exact: true }).waitFor();
     await page.getByText('Sin validación municipal registrada; consulte las valoraciones disponibles.').waitFor(); // detalle: no hay validación
     assert.equal(await page.getByText('Pertinencia validada municipalmente', { exact: false }).count(), 0, 'Registrar no valida el reclamo.');
 
@@ -81,31 +86,25 @@ test('CU-26: A3 registra reclamos (sin y con jornada) en el navegador, idempoten
     await formulario.getByLabel('Canal declarado (no catálogo oficial)').fill('WhatsApp institucional (declarado)');
     await formulario.getByLabel('Recepción original (Bolivia UTC−04:00)').fill(bolivia(30));
     await formulario.getByLabel('Descripción recibida').fill(`Reclamo con jornada comprobable ${marca} B`);
-    await formulario.getByLabel('Jornada comprobable (UUID opcional)').fill(jornada);
+    await relacionarJornada(formulario, jornada);
     await enviar().click(); // sin referencias de origen
     await formulario.getByText('Revise los campos. La solicitud inválida no se confirma.').waitFor();
     assert.equal(cuerpos.length, antes + 1);
-    await formulario.getByLabel('Jornada comprobable (UUID opcional)').fill('00000000-0000-4000-8000-0000000000ff');
+    await relacionarJornada(formulario, '00000000-0000-4000-8000-0000000000ff');
     await formulario.getByLabel('Referencias de origen y sustento de la relación, si existe').fill('Registro de llamada sintético nº 456');
     await enviar().click(); // jornada inexistente
     await formulario.getByText('Revise los campos. La solicitud inválida no se confirma.').waitFor();
     assert.equal(cuerpos.length, antes + 2);
-    await formulario.getByLabel('Jornada comprobable (UUID opcional)').fill(jornada);
+    await relacionarJornada(formulario, jornada);
     await enviar().click();
     await page.getByText('Registro confirmado; origen e historia conservados.').waitFor();
     assert.equal(cuerpos.length, antes + 3);
-    await page.getByText(`jornada original ${jornada}`, { exact: false }).waitFor();
+    await page.locator(`section[aria-label="Detalle del reclamo"][data-jornada-id="${jornada}"]`).getByRole('link', { name: 'Ver expediente de la jornada' }).waitFor();
 
     // ---- CU-29: solo el reclamo con jornada válida cuenta en el historial de esa jornada ----
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Consultar historial institucional del servicio' }).click();
-    await page.getByLabel('Jornada (ID)').fill(jornada);
-    const filtrada = page.waitForResponse(r => r.url().includes('/api/historial-servicio/jornadas?') && r.url().includes(`jornadaId=${jornada}`));
-    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
-    assert.equal((await filtrada).status(), 200);
-    await page.waitForFunction(() => document.querySelectorAll('table tbody tr').length === 1);
-    await page.locator('table tbody tr').getByRole('button', { name: 'Ver detalle' }).click();
-    await page.getByText(/identidad histórica \(ID\)/).waitFor();
+    await abrirDetalleHistorico(page, jornada);
     const reclamos = page.locator('li').filter({ hasText: /^Reclamos vinculados/ });
     assert.equal(await reclamos.count(), 1);
     await reclamos.getByText('Con registros (1)').waitFor();

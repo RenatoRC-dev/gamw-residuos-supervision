@@ -1,0 +1,6 @@
+{
+  "GAMW_API_URL": "http://127.0.0.1:18080/api",
+  "GAMW_MAP_TILES_URL": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "GAMW_MAP_TILES_ATTRIBUTION": "© OpenStreetMap contributors",
+  "GAMW_GPS_INTERVALO_SEGUNDOS": 30
+}

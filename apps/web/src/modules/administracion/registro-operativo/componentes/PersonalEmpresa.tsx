@@ -10,13 +10,18 @@ import './personal.css';
 
 export const estadoAcceso=(e:FilaPersonal['estadoAcceso'])=>({SIN_CUENTA:'Sin cuenta',PRIMER_ACCESO:'Primer acceso pendiente',ACTIVA:'Activa',DESACTIVADA:'Suspendida',NO_AUTORIZADO:'Consulta de acceso no autorizada'})[e];
 const nombreVisible=(s:string)=>s.replaceAll('SYNTHETIC QA DATA','Datos sintéticos de prueba');
+/** Fecha civil (AAAA-MM-DD, hora de Bolivia): el contexto puede llegar como instante; los vínculos y períodos son fechas civiles. */
+const fechaCivil=(v:string|null)=>!v||/^\d{4}-\d{2}-\d{2}$/.test(v)?v:new Date(Date.parse(v)-4*3600000).toISOString().slice(0,10);
+const normalizar=(d:ContextoPersonal):ContextoPersonal=>({...d,
+  personal:d.personal.map(v=>({...v,fechaInicio:fechaCivil(v.fechaInicio)!,fechaFin:fechaCivil(v.fechaFin)})),
+  periodos:d.periodos.map(p=>({...p,fechaInicio:fechaCivil(p.fechaInicio)!,fechaFin:fechaCivil(p.fechaFin)!}))});
 const fallo=(e:unknown)=>e instanceof ErrorHttp&&e.estado===403?'No tiene autorización para esta operación.':e instanceof ErrorHttp&&e.estado===409?'El registro ya existe o cambió. Revise los datos antes de reintentar.':e instanceof ErrorHttp&&e.estado===400?e.message:'No se pudo confirmar la operación. Sus datos se conservan; vuelva a intentarlo.';
 export function PersonalEmpresa({empresaId}:{empresaId:string}){
  const [datos,setDatos]=useState<ContextoPersonal|null>(null),[version,setVersion]=useState(0),[error,setError]=useState(''),[mensaje,setMensaje]=useState('');
  const [buscar,setBuscar]=useState(''),[estado,setEstado]=useState('todos'),[periodo,setPeriodo]=useState(''),[pagina,setPagina]=useState(0);
  const [flujo,setFlujo]=useState<'buscar'|'alta'|'vincular'|'editarVinculo'|'editarPersona'|'cuenta'|null>(null),[persona,setPersona]=useState<PersonaEncontrada|null>(null),[fila,setFila]=useState<FilaPersonal|null>(null),[identidad,setIdentidad]=useState<PersonaNatural|null>(null);
  const [ocupado,setOcupado]=useState(false);const solicitud=useRef<unknown>(null);
- useEffect(()=>{const a=new AbortController();setError('');setDatos(null);apiPersonal.contexto(empresaId,a.signal).then(d=>{if(!a.signal.aborted)setDatos(d);}).catch(e=>{if(!a.signal.aborted)setError(fallo(e));});return()=>a.abort();},[empresaId,version]);
+ useEffect(()=>{const a=new AbortController();setError('');setDatos(null);apiPersonal.contexto(empresaId,a.signal).then(d=>{if(!a.signal.aborted)setDatos(normalizar(d));}).catch(e=>{if(!a.signal.aborted)setError(fallo(e));});return()=>a.abort();},[empresaId,version]);
  const actualizar=()=>setVersion(v=>v+1);
  const cerrar=()=>{setFlujo(null);setError('');solicitud.current=null;};
  function abrir(f:NonNullable<typeof flujo>,p?:FilaPersonal){setError('');solicitud.current=null;setFlujo(f);if(p){setFila(p);setPersona({id:p.personaId,nombre:p.nombre,activo:p.personaActiva,documentoParcial:'',yaIncorporada:true});}if(f==='editarPersona'&&p){setIdentidad(null);requestJson<PersonaNatural>(`/personas/${p.personaId}`).then(setIdentidad).catch(e=>setError(fallo(e)));}}

@@ -1,0 +1,21 @@
+{
+ "_comentario": "PLANTILLA de referencia. scripts/qa/preparar.py genera .local/qa/entorno.json con secretos aleatorios; no copie valores reales aquí ni versione el archivo generado. DEMO usa las mismas variables con la base gamw_demo_local y el puerto DEMO.",
+ "DB_URL": "jdbc:postgresql://127.0.0.1:55433/gamw_qa_local",
+ "DB_USERNAME": "gamw_qa_runtime",
+ "DB_PASSWORD": "<generado: rol de ejecución sin propiedad>",
+ "SPRING_FLYWAY_USER": "postgres",
+ "SPRING_FLYWAY_PASSWORD": "<generado: propietario de las migraciones>",
+ "GAMW_FLYWAY_LOCATIONS": "classpath:db/migration,classpath:db/privilegios",
+ "GAMW_ROL_EJECUCION": "gamw_qa_runtime",
+ "GAMW_JWT_SECRET": "<generado: 96 caracteres hexadecimales aleatorios>",
+ "SERVER_ADDRESS": "127.0.0.1",
+ "SERVER_PORT": "18080",
+ "SPRING_PROFILES_ACTIVE": "",
+ "GAMW_WEB_INTEGRACION": "true",
+ "BACKEND_PROXY_TARGET": "http://127.0.0.1:18080",
+ "VITE_API_BASE_URL": "/api",
+ "VITE_GAMW_DESARROLLO_LOCAL": "false",
+ "VITE_MAP_STYLE_URL": "<estilo data: vacío; las teselas se definen con VITE_MAP_TILES_URL>",
+ "VITE_MAP_LONGITUDE": "-63.166",
+ "VITE_MAP_LATITUDE": "-17.51"
+}

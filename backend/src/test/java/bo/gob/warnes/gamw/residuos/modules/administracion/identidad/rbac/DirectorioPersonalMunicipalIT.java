@@ -57,9 +57,11 @@ class DirectorioPersonalMunicipalIT extends RbacQaIT {
   assertThat(porPerfil.get("total").asInt()).isEqualTo(1);
   var perfil=porPerfil.get("registros").get(0).get("cuentas").get(0).get("perfiles").get(0);
   assertThat(perfil.get("empresa").asText()).contains("SYNTHETIC QA DATA");assertThat(porPerfil.toString()).doesNotContain(periodo.toString());
-  assertThat(api(jwtAdmin,"GET",URL+"?alcance=EMPRESA",null,200).get("registros").toString()).contains(persona.toString());
-  var municipales=api(jwtAdmin,"GET",URL+"?alcance=MUNICIPAL",null,200).get("registros").toString();
+  String ciPersona=db.queryForObject("SELECT ci FROM persona_natural WHERE id=?",String.class,persona),ciAdmin=db.queryForObject("SELECT ci FROM persona_natural WHERE id=?",String.class,personaAdmin);
+  assertThat(api(jwtAdmin,"GET",URL+"?alcance=EMPRESA&buscar="+ciPersona,null,200).get("registros").toString()).contains(persona.toString());
+  var municipales=api(jwtAdmin,"GET",URL+"?alcance=MUNICIPAL&buscar="+ciAdmin,null,200).get("registros").toString();
   assertThat(municipales).contains(personaAdmin.toString()).doesNotContain(persona.toString());
+  assertThat(api(jwtAdmin,"GET",URL+"?alcance=MUNICIPAL&buscar="+ciPersona,null,200).get("total").asInt()).isZero();
   api(jwtAdmin,"GET",URL+"?alcance=OTRO",null,400);
   String jwtOtro=token(otro,db.queryForObject("SELECT persona_natural_id FROM usuario WHERE id=?",UUID.class,otro));grant(otro,"PERSONAS_CONSULTAR");
   api(jwtOtro,"GET",URL+"?perfil="+r,null,403);api(jwtOtro,"GET",URL+"?alcance=MUNICIPAL",null,403);

@@ -24,6 +24,11 @@ test('CU-01: autenticación web real, credenciales inválidas y APIs cerradas', 
       cabeceras.push({ login: r.url().endsWith('/login'), bearer: !!h.authorization, desarrollo: !!h['x-gamw-development'] });
     }
   });
+  async function detalleSesion() {
+    await page.locator('.menu-sesion-boton').click();
+    await page.getByRole('link', { name: 'Detalle de la sesión' }).click();
+    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+  }
   async function ingresar(nombre, contrasena, estado) {
     await page.getByLabel('Nombre de usuario', { exact: true }).fill(nombre);
     await page.getByLabel('Contraseña', { exact: true }).fill(contrasena);
@@ -41,7 +46,9 @@ test('CU-01: autenticación web real, credenciales inválidas y APIs cerradas', 
     await ingresar(inactivo, clave, 401);
     await page.getByRole('status').filter({ hasText: 'Credenciales inválidas.' }).waitFor();
     const sesion = await ingresar(usuario, clave, 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    // Tras ingresar se abre el panel principal; el detalle de la sesión se consulta desde el menú de cuenta.
+    await page.waitForURL(u => new URL(u).pathname === '/');
+    await detalleSesion();
     assert.equal(await page.getByText(usuario, { exact: true }).count(), 1);
     const html = await page.content();
     assert.ok(!html.includes(clave) && !html.includes(sesion.tokenAcceso), 'No renderizar contraseña o JWT.');
@@ -59,13 +66,14 @@ test('CU-01: autenticación web real, credenciales inválidas y APIs cerradas', 
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
     assert.equal((await contexto.cookies()).length, 0);
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    // Con sesión, el inicio es el panel institucional: la sesión se consulta desde el menú de cuenta.
+    await detalleSesion();
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
     await page.getByRole('form', { name: 'Inicio de sesión' }).waitFor();
     assert.equal(await page.getByLabel('Contraseña', { exact: true }).inputValue(), '');
     await ingresar(usuario, clave, 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.waitForURL(u => new URL(u).pathname === '/');
+    await detalleSesion();
     await page.reload();
     await page.getByRole('form', { name: 'Inicio de sesión' }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Usuario autenticado' }).count(), 0);

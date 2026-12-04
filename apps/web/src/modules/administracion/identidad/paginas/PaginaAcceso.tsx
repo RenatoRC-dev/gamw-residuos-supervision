@@ -1,18 +1,30 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+
+import { Link, useNavigate } from 'react-router-dom';
 import { useSesionActual } from '../aplicacion/contextoAutenticacion';
 import { Icono } from '../../../../shared/ui/Icono';
 import { fechaHoraBolivia } from '../../../../shared/ui/fecha';
+
+// Sobrevive al re-montaje: al autenticarse, el marco público se reemplaza por el marco interno y monta otra instancia.
+let redirigirTrasIngreso = false;
 
 export function PaginaAcceso() {
   const { sesion, ocupado, aviso, iniciar, verificar, cerrar } = useSesionActual();
   const [nombre, setNombre] = useState('');
   const [clave, setClave] = useState('');
   const [verClave, setVerClave] = useState(false);
+  const [intento, setIntento] = useState(false);
+  const navegar = useNavigate();
   const idClave = useId();
+  // Tras un ingreso normal se abre el panel autorizado; el primer acceso obligatorio lo intercepta el marco antes.
+  // Visitar /acceso con sesión vigente sigue mostrando los datos de la sesión (menú de cuenta).
+  useEffect(() => {
+    if (redirigirTrasIngreso && sesion && !sesion.cambioContrasenaRequerido) { redirigirTrasIngreso = false; navegar('/', { replace: true }); }
+  }, [sesion, navegar]);
   async function ingresar(e: FormEvent) {
     e.preventDefault();
     const enviada = clave; setClave(''); setVerClave(false);
+    redirigirTrasIngreso = true;
     await iniciar(nombre, enviada);
   }
 
@@ -47,41 +59,45 @@ export function PaginaAcceso() {
     </section>
   </main>;
 
-  return <div className="acceso">
+  return <div className="acceso ct-acceso">
     <div className="acceso-marca">
       <div className="acceso-marca-contenido">
-        <span className="marca-sello marca-sello-grande"><img src="/branding/civitraza-isotipo.png" alt="" width={44} height={44} /></span>
+        <img className="ct-acceso-logo-claro" src="/branding/civitraza-isotipo.png" alt="" width={56} height={56} />
         <p className="acceso-producto">CiviTraza</p>
-        <p className="acceso-lema">Supervisión, evidencia y trazabilidad.</p>
-        <p className="acceso-contexto">Plataforma para la supervisión, fiscalización y trazabilidad del servicio de recolección de residuos urbanos. Caso de estudio: Gobierno Autónomo Municipal de Warnes.</p>
+        <p className="acceso-lema">Supervisión, evidencia y trazabilidad del servicio de recolección.</p>
         <ul className="acceso-principios">
-          <li><Icono nombre="monitoreo" tamano={18} />El GPS es evidencia técnica; por sí solo no certifica la recolección.</li>
-          <li><Icono nombre="fiscalizacion" tamano={18} />La determinación de cumplimiento corresponde a la fiscalización municipal.</li>
-          <li><Icono nombre="historial" tamano={18} />La información del servicio se conserva con trazabilidad histórica.</li>
+          <li><Icono nombre="calendario" tamano={20} /><span><strong>Planificación</strong>Rutas, servicios, vehículos y responsables con historial.</span></li>
+          <li><Icono nombre="monitoreo" tamano={20} /><span><strong>Evidencia GPS</strong>Registro técnico; por sí solo no certifica la recolección.</span></li>
+          <li><Icono nombre="fiscalizacion" tamano={20} /><span><strong>Fiscalización humana</strong>El cumplimiento lo determina el municipio.</span></li>
         </ul>
+        <p className="ct-acceso-pie-marca">Gobierno Autónomo Municipal de Warnes · caso de estudio</p>
       </div>
     </div>
     <main className="acceso-panel">
       <div className="acceso-tarjeta">
         <img className="acceso-logo" src="/branding/civitraza-logo-horizontal.png" alt="CiviTraza. Supervisión, evidencia y trazabilidad" width={260} height={78} />
-        <h1>Acceso institucional</h1>
-        <p className="texto-secundario">Ingrese con la cuenta asignada. Cada vista solicita su autorización al servidor.</p>
+        <h1>Ingresar</h1>
+        <p className="texto-secundario">Use la cuenta institucional asignada.</p>
         {aviso && <p role="status" className="aviso">{aviso}</p>}
-        <form method="post" onSubmit={e => void ingresar(e)} aria-label="Inicio de sesión" className="formulario-acceso">
-          <label>Nombre de usuario<input required name="nombreUsuario" autoComplete="username" placeholder="Usuario o correo electrónico" value={nombre} onChange={e => setNombre(e.target.value)} disabled={ocupado} /></label>
+        <form method="post" noValidate onSubmit={e => { if (!nombre.trim() || !clave) { e.preventDefault(); setIntento(true); return; } void ingresar(e); }} aria-label="Inicio de sesión" className="formulario-acceso">
+          <label>Nombre de usuario<input required name="nombreUsuario" autoComplete="username" placeholder="Usuario o correo electrónico" value={nombre} onChange={e => setNombre(e.target.value)} disabled={ocupado}
+            aria-invalid={intento && !nombre.trim()} aria-describedby={intento && !nombre.trim() ? `${idClave}-u` : undefined} /></label>
+          {intento && !nombre.trim() && <p className="ct-error-campo" id={`${idClave}-u`}>Ingrese su nombre de usuario.</p>}
           <label htmlFor={idClave} className="etiqueta-clave">Contraseña</label>
           <div className="campo-clave">
-            <input id={idClave} required name="contrasena" type={verClave ? 'text' : 'password'} autoComplete="current-password" value={clave} onChange={e => setClave(e.target.value)} disabled={ocupado} />
+            <input id={idClave} required name="contrasena" type={verClave ? 'text' : 'password'} autoComplete="current-password" value={clave} onChange={e => setClave(e.target.value)} disabled={ocupado}
+              aria-invalid={intento && !clave} aria-describedby={intento && !clave ? `${idClave}-c` : undefined} />
             <button type="button" className="boton-icono alternar-clave" aria-pressed={verClave} disabled={ocupado}
               aria-label={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setVerClave(!verClave)}>
               <Icono nombre={verClave ? 'ojoCerrado' : 'ojo'} />
             </button>
           </div>
+          {intento && !clave && <p className="ct-error-campo" id={`${idClave}-c`}>Ingrese su contraseña.</p>}
           <button disabled={ocupado} type="submit" className="boton boton-primario boton-bloque">{ocupado ? 'Verificando…' : 'Ingresar'}</button>
           {ocupado && <button type="button" className="boton boton-texto boton-bloque" onClick={() => cerrar('Acceso cancelado.')}>Cancelar acceso</button>}
         </form>
-        <p className="nota"><Icono nombre="candado" tamano={18} />La sesión se conserva solo en memoria. Al recargar el navegador deberá ingresar nuevamente.</p>
-        <p className="acceso-pie"><Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link></p>
+        <p className="nota"><Icono nombre="candado" tamano={18} />Por seguridad, la sesión se conserva solo en esta pestaña.</p>
+        <p className="acceso-pie">¿Necesita una cuenta? Solicítela a la administración institucional. <Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link></p>
       </div>
     </main>
   </div>;

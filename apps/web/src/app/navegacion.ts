@@ -5,7 +5,9 @@ import type { NombreIcono } from '../shared/ui/Icono';
 // `comprobaciones` son lecturas GET existentes (sin efectos) cuya respuesta 200/403 emite el propio
 // servidor; nunca se infieren privilegios del nombre de la cuenta ni del JWT.
 export interface Comprobacion { ruta: string; permitidoSi?: number[] }
-export interface EnlaceNavegacion { ruta: string; etiqueta: string; icono: NombreIcono; bloqueado?: string; comprobaciones?: Comprobacion[] }
+// `fusionadoEn`: la vista se ofrece como pestaña de otro espacio (no se repite en el menú si ese espacio está autorizado).
+// `activoEn`: rutas adicionales en las que el enlace se marca activo.
+export interface EnlaceNavegacion { ruta: string; etiqueta: string; icono: NombreIcono; bloqueado?: string; comprobaciones?: Comprobacion[]; fusionadoEn?: string; activoEn?: string[] }
 export interface GrupoNavegacion { id: string; titulo: string; icono: NombreIcono; enlaces: EnlaceNavegacion[] }
 
 // Revisión GPS exige una jornada: se consulta un identificador inexistente; 404 indica que el
@@ -29,9 +31,10 @@ export const gruposNavegacion: GrupoNavegacion[] = [
     { ruta: '/jornadas', etiqueta: 'Jornadas', icono: 'calendario', comprobaciones: [{ ruta: '/jornadas' }] },
   ] },
   { id: 'monitoreo', titulo: 'Monitoreo GPS', icono: 'monitoreo', enlaces: [
-    { ruta: '/monitoreo', etiqueta: 'Últimas posiciones', icono: 'senal', comprobaciones: [{ ruta: '/monitoreo/jornadas?limite=1&desplazamiento=0' }] },
-    { ruta: '/trayectorias', etiqueta: 'Trayectorias', icono: 'trayectoria', comprobaciones: [{ ruta: '/trayectorias/jornadas?limite=1&desplazamiento=0' }] },
-    { ruta: '/revision-gps', etiqueta: 'Revisión técnica GPS', icono: 'revision', comprobaciones: [revision('integridad'), revision('coincidencias'), revision('desvios')] },
+    { ruta: '/monitoreo', etiqueta: 'Centro de monitoreo', icono: 'senal', comprobaciones: [{ ruta: '/monitoreo/jornadas?limite=1&desplazamiento=0' }], activoEn: ['/trayectorias', '/revision-gps', '/monitoreo/mapa-dia'] },
+    { ruta: '/monitoreo/mapa-dia', etiqueta: 'Mapa del día', icono: 'mapa', comprobaciones: [{ ruta: '/trayectorias/jornadas?limite=1&desplazamiento=0' }], fusionadoEn: '/monitoreo' },
+    { ruta: '/trayectorias', etiqueta: 'Trayectorias', icono: 'trayectoria', comprobaciones: [{ ruta: '/trayectorias/jornadas?limite=1&desplazamiento=0' }], fusionadoEn: '/monitoreo' },
+    { ruta: '/revision-gps', etiqueta: 'Revisión de evidencia GPS', icono: 'revision', comprobaciones: [revision('integridad'), revision('coincidencias'), revision('desvios')], fusionadoEn: '/monitoreo' },
   ] },
   { id: 'fiscalizacion', titulo: 'Fiscalización', icono: 'fiscalizacion', enlaces: [
     { ruta: '/fiscalizacion', etiqueta: 'Inspección y fiscalización', icono: 'escudo', comprobaciones: [{ ruta: '/fiscalizacion/jornadas?limite=1&desplazamiento=0' }] },
@@ -43,6 +46,8 @@ export const gruposNavegacion: GrupoNavegacion[] = [
     { ruta: '/mi-empresa', etiqueta:'Mi empresa', icono:'edificio', comprobaciones:[{ruta:'/empresa/mi-contexto'}] },
     { ruta: '/empresa/jornadas', etiqueta: 'Programación de empresa', icono: 'calendario', comprobaciones: [{ ruta: '/empresa/periodos-servicio' }, { ruta: '/empresa/jornadas' }] },
     { ruta: '/empresa/correctivas', etiqueta: 'Atención de correctivas', icono: 'respuesta', comprobaciones: [{ ruta: '/empresa/correctivas' }] },
+    // V27: solo con concesión explícita GPS_EMPRESA_CONSULTAR (capacidad del servidor). Sin RBAC QA el sondeo genérico es denegado (D1).
+    { ruta: '/empresa/monitoreo', etiqueta: 'Monitoreo de mi empresa', icono: 'monitoreo', comprobaciones: [{ ruta: '/empresa/monitoreo/disponible' }] },
   ] },
   { id: 'consulta', titulo: 'Reclamos y consulta', icono: 'bitacora', enlaces: [
     // /opciones responde si la cuenta consulta reclamos o puntos críticos; los listados confirman cada uno.

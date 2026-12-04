@@ -6,6 +6,9 @@ import { useSesionActual } from '../../administracion/identidad/aplicacion/conte
 import { solicitarReclamos, descargarAnexo, ErrorReclamo, type OpcionesReclamos, type Reclamo, type Punto, type Pagina, type DetalleReclamo, type DetallePunto, type Anexo } from '../api/reclamos';
 import { MapaReclamos } from '../componentes/MapaReclamos';
 import { CampoAntecedente } from '../componentes/CampoAntecedente';
+import { coordenadaLegible, fechaHoraBolivia } from '../../../shared/ui/fecha';
+import { EncabezadoPagina } from '../../../shared/ui/Institucional';
+import { Icono } from '../../../shared/ui/Icono';
 
 const R = '/reclamos-institucionales', P = '/puntos-criticos';
 const fecha = (f: FormData, campo: string) => new Date(`${String(f.get(campo))}-04:00`).toISOString();
@@ -17,8 +20,8 @@ function ubicaciones(datos: { id: string; longitud: number | null; latitud: numb
 }
 export function PaginaReclamosPuntos() {
   const { sesion, cerrar } = useSesionActual();
-  return <main><Link to="/">Inicio</Link><h1>Reclamos institucionales y puntos críticos</h1>
-    <p>Recibir un reclamo, validar su pertinencia e identificar un punto crítico son actuaciones diferentes. No determinan incumplimiento ni sanción automáticamente.</p>
+  return <main className="pagina pagina-amplia">
+    <EncabezadoPagina seccion="Reclamos y consulta" titulo="Reclamos institucionales y puntos críticos" descripcion="Recepción, validación de pertinencia y puntos críticos son actuaciones distintas; ninguna determina incumplimiento ni sanción." />
     {sesion ? <Contenido key={sesion.tokenAcceso} token={sesion.tokenAcceso} vencer={cerrar} /> : <Link to="/acceso">Autentíquese para continuar.</Link>}
   </main>;
 }
@@ -28,7 +31,7 @@ function Contenido({ token, vencer }: { token: string; vencer: (s?: string) => v
     if (!a.signal.aborted) { setOpciones(o); if (!o.puedeConsultarReclamos) setTab('puntos'); }
   }).catch(e => { if (!a.signal.aborted) { setError((e as Error).message); if (e instanceof ErrorReclamo && e.estado === 401) vencer('Sesión vencida.'); } });return () => a.abort(); }, [token, vencer]);
   return <><p role="alert">{error}</p>{!opciones ? <p>Sin acceso disponible o cargando permisos.</p> : <><p role="note">El canal ciudadano anónimo no está habilitado; esta recepción es institucional.</p>
-    <nav>{opciones.puedeConsultarReclamos && <button onClick={() => setTab('reclamos')}>Reclamos recibidos</button>}{opciones.puedeConsultarPuntos && <button onClick={() => setTab('puntos')}>Puntos y observaciones</button>}</nav>
+    <nav className="ct-segmentado ct-vistas" aria-label="Vista">{opciones.puedeConsultarReclamos && <button type="button" aria-pressed={tab === 'reclamos'} aria-selected={tab === 'reclamos'} onClick={() => setTab('reclamos')}>Reclamos recibidos</button>}{opciones.puedeConsultarPuntos && <button type="button" aria-pressed={tab === 'puntos'} aria-selected={tab === 'puntos'} onClick={() => setTab('puntos')}>Puntos y observaciones</button>}</nav>
     {tab === 'reclamos' && opciones.puedeConsultarReclamos && <Reclamos token={token} opciones={opciones} vencer={vencer} />}
     {tab === 'puntos' && opciones.puedeConsultarPuntos && <Puntos token={token} opciones={opciones} vencer={vencer} />}</>}
   </>;
@@ -81,13 +84,17 @@ function CamposUbicacion({ obligatoria = false }: { obligatoria?: boolean }) {
 function Reclamos({ token, opciones, vencer }: { token: string; opciones: OpcionesReclamos; vencer: (s?: string) => void }) {
   const [pagina, setPagina] = useState<Pagina<Reclamo>>({ registros: [], siguiente: null }), [desde, setDesde] = useState(0), [revision, setRevision] = useState(0), [id, setId] = useState('');
   const op = useOperaciones(token, vencer), mapa = useMemo(() => ubicaciones(pagina.registros), [pagina.registros]);
+  const [alta, setAlta] = useState(false); // Registro bajo demanda; permanece abierto para registros sucesivos hasta cerrarlo.
   useEffect(() => { const a = new AbortController(); solicitarReclamos<Pagina<Reclamo>>(token, `${R}?desplazamiento=${desde}`, a.signal).then(d => { if (!a.signal.aborted) setPagina(d); }).catch(e => { if (!a.signal.aborted) op.fallo(e); });return () => a.abort(); }, [token, desde, revision, op.fallo]);
-  return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso denegado. Reautentíquese o consulte sus concesiones.</p> : <>
-    <h2>Recepción institucional</h2><MapaReclamos datos={mapa} tipo="reclamo" /><button onClick={() => setRevision(n => n + 1)}>Actualizar entradas</button>
+  return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso denegado. Reautentíquese o consulte sus concesiones.</p> : <div className="ct-maestro" data-detalle={id ? 'abierto' : undefined}><div>
+    <div className="ct-cabecera-tarjeta"><h2>Recepción institucional</h2><span className="ct-encabezado-acciones">
+      <button type="button" className="boton boton-secundario" onClick={() => setRevision(n => n + 1)}>Actualizar entradas</button>
+      {opciones.puedeRegistrarReclamos && <button type="button" className="boton boton-primario" aria-expanded={alta} onClick={() => setAlta(!alta)}>{alta ? 'Cerrar registro' : 'Nuevo reclamo'}</button>}</span></div>
+    <MapaReclamos datos={mapa} tipo="reclamo" />
     {!pagina.registros.length && <p>Sin reclamos en esta página; no se presume ausencia de problemas.</p>}
-    <SeleccionBuscable etiqueta="Reclamo" valor={id} cambiar={setId} opciones={pagina.registros.map(r=>({id:r.id,nombre:r.descripcion.slice(0,90),detalle:`${r.recibidoEn} - ${r.canalDeclarado}`}))} />
-    <button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button>
-    {opciones.puedeRegistrarReclamos && <Formulario titulo="Registrar reclamo recibido" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), canalDeclarado: f.get('canal'), recibidoEn: fecha(f, 'fecha'),
+    <SeleccionBuscable etiqueta="Reclamo" valor={id} cambiar={setId} opciones={pagina.registros.map(r=>({id:r.id,nombre:r.descripcion.slice(0,90),detalle:`${fechaHoraBolivia(r.recibidoEn)} · ${r.canalDeclarado}`}))} />
+    <div className="ct-paginacion"><button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button></div>
+    {opciones.puedeRegistrarReclamos && alta && <Formulario titulo="Registrar reclamo recibido" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), canalDeclarado: f.get('canal'), recibidoEn: fecha(f, 'fecha'),
       descripcion: f.get('descripcion'), lugarDescripcion: f.get('lugar'), referenciasOrigen: f.get('origen'), longitud: numero(f, 'longitud'), latitud: numero(f, 'latitud'), jornadaId: opcional(f, 'jornada') })}
       enviar={d => op.guardar<DetalleReclamo>(R, d, r => { setId(r.reclamo.id); setRevision(n => n + 1); })}>
       <label>Canal declarado (no catálogo oficial)<input required name="canal" maxLength={200} placeholder="Teléfono, WhatsApp, atención presencial…" /></label>
@@ -97,20 +104,31 @@ function Reclamos({ token, opciones, vencer }: { token: string; opciones: Opcion
       <CampoAntecedente token={token} nombre="jornada" tipo="JORNADA"/><CamposUbicacion />
       <p>No transcriba datos personales innecesarios ni credenciales de mensajería. Las referencias se conservan como texto, sin acceder a servicios externos.</p>
     </Formulario>}
-    {id && <RevisionReclamo key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} />}
-  </>}</section>;
+    </div>
+    {id && <RevisionReclamo key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} cerrar={() => setId('')} />}
+  </div>}</section>;
 }
-function RevisionReclamo({ token, id, opciones, vencer, actualizar }: { token: string; id: string; opciones: OpcionesReclamos; vencer: (s?: string) => void; actualizar: () => void }) {
+function Cerrar({ cerrar }: { cerrar: () => void }) {
+  return <button type="button" className="boton-icono ct-detalle-cerrar" aria-label="Cerrar detalle" onClick={cerrar}><Icono nombre="cerrar" /></button>;
+}
+function RevisionReclamo({ token, id, opciones, vencer, actualizar, cerrar }: { token: string; id: string; opciones: OpcionesReclamos; vencer: (s?: string) => void; actualizar: () => void; cerrar: () => void }) {
   const [datos, setDatos] = useState<DetalleReclamo | null>(null), [revision, setRevision] = useState(0); const op = useOperaciones(token, vencer);
   useEffect(() => { const a = new AbortController(); solicitarReclamos<DetalleReclamo>(token, `${R}/${id}`, a.signal).then(d => { if (!a.signal.aborted) setDatos(d); }).catch(e => { if (!a.signal.aborted) op.fallo(e); });return () => a.abort(); }, [token, id, revision, op.fallo]);
   const recibir = (d: DetalleReclamo) => { setDatos(d); actualizar(); };
-  return <section><p role="status">{op.mensaje}</p><button onClick={() => setRevision(n => n + 1)}>Actualizar historial</button>
-    {op.denegado || !datos ? <p>Detalle no disponible o cargando.</p> : <><h2>Reclamo {id}</h2><p>{datos.reclamo.descripcion}</p>
-      <p>Canal {datos.reclamo.canalDeclarado} · recepción {datos.reclamo.recibidoEn} · registro {datos.reclamo.registradoEn} · registrante {datos.reclamo.usuarioId}</p>
-      <p>{datos.reclamo.lugarDescripcion} · {datos.reclamo.referenciasOrigen} · jornada original {datos.reclamo.jornadaId ?? 'No identificada'}</p>
+  return <section aria-label="Detalle del reclamo" className="ct-detalle-panel ct-detalle-simple" data-reclamo-id={datos?.reclamo.id} data-jornada-id={datos?.reclamo.jornadaId ?? undefined}
+    data-registrante={datos?.reclamo.usuarioId} data-recibido={datos?.reclamo.recibidoEn}><Cerrar cerrar={cerrar} /><p role="status">{op.mensaje}</p><button onClick={() => setRevision(n => n + 1)}>Actualizar historial</button>
+    {op.denegado || !datos ? <p>Detalle no disponible o cargando.</p> : <><h2>Reclamo recibido</h2><p>{datos.reclamo.descripcion}</p>
+      <dl className="ct-detalle-lista">
+        <dt>Canal declarado</dt><dd>{datos.reclamo.canalDeclarado}</dd>
+        <dt>Recepción</dt><dd>{fechaHoraBolivia(datos.reclamo.recibidoEn)}</dd>
+        <dt>Registro</dt><dd>{fechaHoraBolivia(datos.reclamo.registradoEn)}</dd>
+        {datos.reclamo.lugarDescripcion && <><dt>Lugar descrito</dt><dd>{datos.reclamo.lugarDescripcion}</dd></>}
+        {datos.reclamo.referenciasOrigen && <><dt>Referencias de origen</dt><dd>{datos.reclamo.referenciasOrigen}</dd></>}
+        <dt>Jornada</dt><dd>{datos.reclamo.jornadaId ? <Link to={`/fiscalizacion?jornada=${encodeURIComponent(datos.reclamo.jornadaId)}`}>Ver expediente de la jornada</Link> : 'No identificada'}</dd>
+      </dl>
       <p>{datos.reclamo.validadoMunicipalmente ? 'Pertinencia validada municipalmente; no prueba incumplimiento.' : 'Sin validación municipal registrada; consulte las valoraciones disponibles.'}</p>
-      <h3>Actuaciones de revisión</h3>{datos.revisiones.map(r => <article key={r.id}><p>{r.resultado ?? 'Observación sin decisión de catálogo'} · {r.observaciones}</p><p>Autor {r.usuarioId} · {r.registradaEn} · política {r.referenciaAprobacion ?? 'Sin decisión final'}</p></article>)}
-      <h3>Antecedentes relacionados</h3>{datos.relaciones.map(r => <p key={r.id}>{r.tipo} · {r.referenciaId} · {r.fundamento} · actor {r.usuarioId} · {r.registradaEn}</p>)}
+      <h3>Actuaciones de revisión</h3>{datos.revisiones.map(r => <article key={r.id} data-revision={r.id} data-autor={r.usuarioId}><p>{r.resultado ?? 'Observación sin decisión de catálogo'} · {r.observaciones}</p><p className="ct-suave">{fechaHoraBolivia(r.registradaEn)} · política {r.referenciaAprobacion ?? 'Sin decisión final'}</p></article>)}
+      <h3>Antecedentes relacionados</h3>{datos.relaciones.map(r => <p key={r.id} data-referencia={r.referenciaId} data-tipo={r.tipo} data-actor={r.usuarioId}>{r.tipo.toLowerCase()} · {r.fundamento} · <span className="ct-suave">{fechaHoraBolivia(r.registradaEn)}</span></p>)}
       <p><Link to="/correctivas">Consultar correctivas (permiso independiente)</Link> · <Link to="/fiscalizacion">Consultar inspecciones (permiso independiente)</Link></p>
       {opciones.puedeRevisarReclamos && <><Formulario titulo="Agregar revisión humana" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), resultadoId: opcional(f, 'resultado'), observaciones: f.get('observaciones') })} enviar={d => op.guardar(`${R}/${id}/revisiones`, d, recibir)}>
         <label>Resultado habilitado<select name="resultado" defaultValue=""><option value="">Solo observación, sin decisión final</option>{!datos.revisiones.some(r => r.resultadoId) && opciones.resultados.map(r => <option key={r.id} value={r.id}>{r.nombre} · {r.referenciaAprobacion}</option>)}</select></label>
@@ -118,7 +136,7 @@ function RevisionReclamo({ token, id, opciones, vencer, actualizar }: { token: s
       </Formulario><Formulario titulo="Vincular antecedente comprobable" ocupado={op.ocupado} construir={f => ({ tipo: f.get('tipo'), referenciaId: f.get('referencia'), fundamento: f.get('fundamento') })} enviar={d => op.guardar(`${R}/${id}/relaciones`, d, recibir)}>
         <CampoAntecedente token={token} nombre="referencia" tipo="JORNADA" elegirTipo obligatorio/><label>Fundamento de la relación<textarea required name="fundamento" maxLength={10000} /></label>
       </Formulario></>}
-      <h3>Anexos conservados</h3>{datos.anexos.map(a => <article key={a.id}><p>{a.nombreOriginal} · {a.descripcion} · origen {a.origen}</p><p>Captura declarada {a.capturadoEn ?? 'No disponible'} · registro {a.registradoEn} · autor {a.usuarioId} · SHA-256 {a.sha256} · política {a.referenciaPolitica}</p><button onClick={() => op.descargar(id, a)}>Descargar anexo autorizado</button></article>)}
+      <h3>Anexos conservados</h3>{datos.anexos.map(a => <article key={a.id}><p>{a.nombreOriginal} · {a.descripcion} · origen {a.origen}</p><p>Captura declarada {a.capturadoEn ? fechaHoraBolivia(a.capturadoEn) : 'No disponible'} · registro {fechaHoraBolivia(a.registradoEn)} · política {a.referenciaPolitica}</p><button onClick={() => op.descargar(id, a)}>Descargar anexo autorizado</button></article>)}
       {opciones.puedeRegistrarReclamos && (opciones.anexosHabilitados ? <Formulario titulo="Incorporar fotografía de respaldo" ocupado={op.ocupado} construir={f => {
         const fechaCaptura = opcional(f, 'capturadoEn'); if (fechaCaptura) f.set('capturadoEn', new Date(`${fechaCaptura}-04:00`).toISOString()); else f.delete('capturadoEn');return f;
       }} enviar={d => op.guardar(`${R}/${id}/anexos`, d, recibir)}>
@@ -131,31 +149,41 @@ function RevisionReclamo({ token, id, opciones, vencer, actualizar }: { token: s
 function Puntos({ token, opciones, vencer }: { token: string; opciones: OpcionesReclamos; vencer: (s?: string) => void }) {
   const [pagina, setPagina] = useState<Pagina<Punto>>({ registros: [], siguiente: null }), [desde, setDesde] = useState(0), [revision, setRevision] = useState(0), [id, setId] = useState(''); const op = useOperaciones(token, vencer);
   const mapa = useMemo(() => ubicaciones(pagina.registros), [pagina.registros]);
+  const [alta, setAlta] = useState(false);
   useEffect(() => { const a = new AbortController(); solicitarReclamos<Pagina<Punto>>(token, `${P}?desplazamiento=${desde}`, a.signal).then(d => { if (!a.signal.aborted) setPagina(d); }).catch(e => { if (!a.signal.aborted) op.fallo(e); });return () => a.abort(); }, [token, desde, revision, op.fallo]);
-  return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso no autorizado.</p> : <><h2>Referencias críticas y candidatos municipales</h2><MapaReclamos datos={mapa} />
-    <button onClick={() => setRevision(n => n + 1)}>Actualizar ubicaciones</button>
+  return <section><p role="status">{op.mensaje}</p>{op.denegado ? <p>Acceso no autorizado.</p> : <div className="ct-maestro" data-detalle={id ? 'abierto' : undefined}><div>
+    <div className="ct-cabecera-tarjeta"><h2>Referencias críticas y candidatos municipales</h2><span className="ct-encabezado-acciones">
+      <button type="button" className="boton boton-secundario" onClick={() => setRevision(n => n + 1)}>Actualizar ubicaciones</button>
+      {opciones.puedeRegistrarPuntos && <button type="button" className="boton boton-primario" aria-expanded={alta} onClick={() => setAlta(!alta)}>{alta ? 'Cerrar registro' : 'Nueva ubicación'}</button>}</span></div>
+    <MapaReclamos datos={mapa} />
     {!pagina.registros.length && <p>No hay ubicaciones registradas en esta página.</p>}
-    <SeleccionBuscable etiqueta="Punto registrado" valor={id} cambiar={setId} opciones={pagina.registros.map(p=>({id:p.id,nombre:p.denominacion,detalle:p.validadoMunicipalmente?'Validado municipalmente':'Candidato sin validacion'}))} />
-    <button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button>
-    {opciones.puedeRegistrarPuntos && <Formulario titulo="Registrar ubicación para revisión municipal" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), denominacion: f.get('denominacion'), descripcion: f.get('descripcion'),
+    <SeleccionBuscable etiqueta="Punto registrado" valor={id} cambiar={setId} opciones={pagina.registros.map(p=>({id:p.id,nombre:p.denominacion,detalle:p.validadoMunicipalmente?'Validado municipalmente':'Candidato sin validación'}))} />
+    <div className="ct-paginacion"><button disabled={desde === 0} onClick={() => setDesde(Math.max(0, desde - 50))}>Anterior</button><button disabled={pagina.siguiente === null} onClick={() => pagina.siguiente !== null && setDesde(pagina.siguiente)}>Siguiente</button></div>
+    {opciones.puedeRegistrarPuntos && alta && <Formulario titulo="Registrar ubicación para revisión municipal" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), denominacion: f.get('denominacion'), descripcion: f.get('descripcion'),
       longitud: numero(f, 'longitud'), latitud: numero(f, 'latitud'), sustentoMunicipal: f.get('sustento'), reclamoId: opcional(f, 'reclamo'), inspeccionId: opcional(f, 'inspeccion') })} enviar={d => op.guardar<DetallePunto>(P, d, p => { setId(p.punto.id); setRevision(n => n + 1); })}>
       <p>Consulte ubicaciones existentes y agregue observaciones al mismo punto cuando corresponda; no se deduce recurrencia por contar denuncias.</p>
       <label>Denominación<input required name="denominacion" maxLength={200} /></label><label>Descripción<textarea required name="descripcion" maxLength={20000} /></label><CamposUbicacion obligatoria />
       <label>Observación/sustento municipal<textarea required name="sustento" maxLength={10000} /></label><CampoAntecedente token={token} nombre="reclamo" tipo="RECLAMO"/><CampoAntecedente token={token} nombre="inspeccion" tipo="INSPECCION"/>
       <p>Este registro no confirma por sí solo un punto crítico oficial; requiere actuación explícita de validación.</p>
     </Formulario>}
-    {id && <HistorialPunto key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} />}
-  </>}</section>;
+    </div>
+    {id && <HistorialPunto key={`${token}:${id}`} token={token} id={id} opciones={opciones} vencer={vencer} actualizar={() => setRevision(n => n + 1)} cerrar={() => setId('')} />}
+  </div>}</section>;
 }
-function HistorialPunto({ token, id, opciones, vencer, actualizar }: { token: string; id: string; opciones: OpcionesReclamos; vencer: (s?: string) => void; actualizar: () => void }) {
+function HistorialPunto({ token, id, opciones, vencer, actualizar, cerrar }: { token: string; id: string; opciones: OpcionesReclamos; vencer: (s?: string) => void; actualizar: () => void; cerrar: () => void }) {
   const [datos, setDatos] = useState<DetallePunto | null>(null), [revision, setRevision] = useState(0); const op = useOperaciones(token, vencer);
   useEffect(() => { const a = new AbortController(); solicitarReclamos<DetallePunto>(token, `${P}/${id}`, a.signal).then(d => { if (!a.signal.aborted) setDatos(d); }).catch(e => { if (!a.signal.aborted) op.fallo(e); });return () => a.abort(); }, [token, id, revision, op.fallo]);
   const recibir = (d: DetallePunto) => { setDatos(d); actualizar(); };
-  return <section><p role="status">{op.mensaje}</p><button onClick={() => setRevision(n => n + 1)}>Consultar historial</button>
-    {op.denegado || !datos ? <p>Detalle no disponible o cargando.</p> : <><h2>{datos.punto.denominacion}</h2><p>{datos.punto.descripcion}</p><p>Coordenadas [longitud, latitud]: [{datos.punto.longitud}, {datos.punto.latitud}] · EPSG:4326.</p>
-      <p>{datos.punto.sustentoMunicipal} · registrante {datos.punto.usuarioId} · {datos.punto.registradoEn}</p><p>Reclamo {datos.punto.reclamoId ?? 'Sin vínculo'} · inspección {datos.punto.inspeccionId ?? 'Sin vínculo'}.</p>
-      {datos.validacion ? <p>Validación municipal explícita: {datos.validacion.fundamento} · actor {datos.validacion.usuarioId} · {datos.validacion.registradaEn} · política {datos.validacion.referenciaPolitica}. No implica cumplimiento ni sanción.</p> : <p>Candidato sin validación municipal; no es referencia confirmada ni zona roja.</p>}
-      <h3>Historia de observaciones</h3>{datos.observaciones.map(o => <p key={o.id}>{o.descripcion} · observada {o.observadaEn} · recibida {o.registradaEn} · autor {o.usuarioId} · reclamo {o.reclamoId ?? 'No asociado'} · inspección {o.inspeccionId ?? 'No asociada'}</p>)}
+  return <section aria-label="Detalle del punto" className="ct-detalle-panel ct-detalle-simple" data-punto-id={datos?.punto.id} data-registrante={datos?.punto.usuarioId} data-reclamo={datos?.punto.reclamoId ?? undefined}
+    data-inspeccion={datos?.punto.inspeccionId ?? undefined} data-coordenadas={datos ? `${datos.punto.longitud}, ${datos.punto.latitud}` : undefined}><Cerrar cerrar={cerrar} /><p role="status">{op.mensaje}</p><button onClick={() => setRevision(n => n + 1)}>Consultar historial</button>
+    {op.denegado || !datos ? <p>Detalle no disponible o cargando.</p> : <><h2>{datos.punto.denominacion}</h2><p>{datos.punto.descripcion}</p><dl className="ct-detalle-lista">
+        <dt>Ubicación</dt><dd className="ct-mono">{coordenadaLegible(datos.punto.longitud, datos.punto.latitud)}</dd>
+        <dt>Sustento municipal</dt><dd>{datos.punto.sustentoMunicipal}</dd>
+        <dt>Registrado</dt><dd>{fechaHoraBolivia(datos.punto.registradoEn)}</dd>
+        <dt>Vínculos</dt><dd>{datos.punto.reclamoId ? 'Reclamo asociado' : 'Sin reclamo'} · {datos.punto.inspeccionId ? 'inspección asociada' : 'sin inspección'}</dd>
+      </dl>
+      {datos.validacion ? <p>Validación municipal explícita: {datos.validacion.fundamento} · {fechaHoraBolivia(datos.validacion.registradaEn)} · política {datos.validacion.referenciaPolitica}. No implica cumplimiento ni sanción.</p> : <p><span className="ct-chip aviso">Candidato sin validación municipal</span> No es referencia confirmada ni zona roja.</p>}
+      <h3>Historia de observaciones</h3>{datos.observaciones.map(o => <p key={o.id} data-observacion={o.id} data-autor={o.usuarioId} data-reclamo={o.reclamoId ?? undefined} data-inspeccion={o.inspeccionId ?? undefined}>{o.descripcion} · <span className="ct-suave">observada {fechaHoraBolivia(o.observadaEn)} · recibida {fechaHoraBolivia(o.registradaEn)}{o.reclamoId ? ' · con reclamo' : ''}{o.inspeccionId ? ' · con inspección' : ''}</span></p>)}
       {opciones.puedeRegistrarPuntos && <Formulario titulo="Agregar observación sin borrar antecedentes" ocupado={op.ocupado} construir={f => ({ solicitudId: crypto.randomUUID(), observadaEn: fecha(f, 'fecha'), descripcion: f.get('descripcion'), reclamoId: opcional(f, 'reclamo'), inspeccionId: opcional(f, 'inspeccion') })} enviar={d => op.guardar(`${P}/${id}/observaciones`, d, recibir)}>
         <label>Fecha observada (Bolivia)<input required name="fecha" type="datetime-local" step="1" /></label><label>Observación<textarea required name="descripcion" maxLength={20000} /></label><CampoAntecedente token={token} nombre="reclamo" tipo="RECLAMO"/><CampoAntecedente token={token} nombre="inspeccion" tipo="INSPECCION"/>
       </Formulario>}

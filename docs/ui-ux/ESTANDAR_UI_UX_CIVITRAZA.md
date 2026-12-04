@@ -6,6 +6,17 @@ Vigente desde UX-02.4; consolidación de producto del 2026-12-02. Estándar de p
 
 La lista autenticada `/api/mis-jornadas` ya identifica la versión de ruta asignada, pero no devuelve su geometría. Para mostrar el mapa móvil sin abrir el catálogo municipal se añade `contextoOperativo.ruta.geometria` (GeoJSON LineString de esa misma versión) a la proyección existente. La consulta conserva su filtro por persona autenticada y sus relaciones históricas; no añade permisos, endpoints, tablas ni una ruta actual inferida. La copia offline por cuenta conserva este campo junto con la asignación. El mapa local no incorpora teselas ni límites oficiales y debe identificarse como referencia sin mapa base.
 
+## Patrones de producto (2026-12-03)
+
+- **Directorio → detalle**: las vistas de trabajo abren con un directorio filtrable (filtros en la URL para conservarlos al navegar desde tableros y mapas), no con un selector vacío. Ej.: `DirectorioJornadas` en fiscalización y correctivas.
+- **Expediente**: cabecera con identidad (ruta, empresa, vehículo, responsable asignado, estado registrado), métricas breves, pestañas por fuente con permiso propio y **línea de tiempo** (`LineaTiempo`) solo con eventos almacenados; detalles técnicos en «Limitaciones» plegable.
+- **Espacio SIG**: panel izquierdo (filtros, directorio con selección múltiple, capas con conteos), mapa central grande con pantalla completa y atribución, panel contextual único `PanelVehiculoJornada`. Plan discontinuo, observado continuo e interrumpido en intervalos sin muestras, color estable por vehículo, marcador de camión con placa y estado reciente/antiguo, rótulos ocultos a bajo zoom, sin rotación sin rumbo confiable.
+- **Métricas navegables**: una métrica abre su vista filtrada autorizada; «—» = sin acceso, nunca cero.
+- **Responsabilidad**: mostrar la persona y el vehículo de la asignación histórica de la jornada; nunca inferir supervisor ni personal vigente.
+- **Contexto único**: todo mapa o tablero que selecciona un vehículo usa `PanelVehiculoJornada` con los adaptadores `contextoDesdeMonitoreo` / `contextoDesdeMapaDia`; no crear paneles alternativos.
+- **Filtros recibidos**: una vista abierta desde un tablero aplica el rango/período recibido, lo muestra como chip y ofrece «Quitar filtro»; nunca lo descarta en silencio.
+- **Encabezado**: toda página usa `EncabezadoPagina` (sección, título, una línea útil); sin enlaces «Inicio» redundantes con la navegación lateral.
+
 ## Identidad y composición
 
 - Verde institucional `#075640` para marca, navegación y acción principal; secundario `#0D7965` y fondo `#F5F8F7`. Superficies blancas, bordes suaves y radio de 6 px. Sin gradientes decorativos ni colores de estado sin significado.
@@ -71,3 +82,22 @@ Probar búsqueda/vacío/carga/error, acciones autorizadas y denegadas, persisten
 - Fiscalización organiza jornada/recursos, GPS, inspecciones y resultado humano en pestañas. Los paneles conservan formularios; el mapa se redimensiona al hacerse visible. Atención empresarial y verificación municipal permanecen separadas. Los catálogos oficiales y fotografías no se habilitan para mejorar una pantalla.
 - Reclamos/puntos e historial/reportes seleccionan antecedentes de APIs privadas ya autorizadas; no exigen transcribir UUID en el flujo ordinario. La referencia de diagnóstico conserva la apertura contextual sin conceder acceso a otros catálogos. CU-25 no es un canal operativo público.
 - Flutter reutiliza marca, icono y paleta. Primer acceso bloquea trabajo hasta rotar la sesión; al cerrar se retira la sesión local antes de esperar red. El mapa vectorial es de la versión asignada, sin mapa base; las muestras locales se distinguen de la referencia. GPS nativo, Internet, pendientes y recepción del servidor no son estados equivalentes. No alterar ni descartar colas por presentación.
+
+## Sistema de producto v3 (2026-12-03, pendiente de aceptación visual del PO)
+
+Integra `CIVITRAZA_ESTANDAR_PRODUCTO.md` en el código existente; no hay un segundo sistema.
+- **Fuente única:** `apps/web/src/shared/ui/civitraza.css` se carga al final (`main.tsx`). Redefine los tokens heredados (`--ct-*`) con la paleta v1.0, tipografía 28/20/16/15 px, radios 8/12/16 y foco #2563EB. Inter solo si está instalada; no se descargan fuentes.
+- **Ancho:** se elimina la columna de documento (`main {max-width:48rem}`); directorios, tableros y SIG usan todo el ancho. Solo los estados 403/404 y la sesión quedan acotados.
+- **Primitivas:** `ct-encabezado` (título, subtítulo breve y una acción primaria), `ct-herramientas` (filtros en una fila), `ct-kpis` y `ct-metricas-secundarias`, `ct-maestro` con `PanelDetalle`/`ct-detalle-panel` (columna adyacente de 400–520 px; cajón fijo por debajo de 1200 px), filas `data-fila` con selección visible y paginación de 25/50/100.
+- **SIG (`ct-espacio-sig`):** filtros arriba, directorio de 300 px con una fila por vehículo (responsable de la asignación histórica; los servicios se despliegan bajo demanda), mapa dominante, capas en un panel flotante plegable, leyenda compacta e inspector a demanda. En 390 px el inspector pasa a hoja inferior.
+- **Términos:** cada jornada existente se rotula como servicio individual; la jornada colectiva (CR-JOR-01) no se simula.
+- **Flutter:** `lib/app/tema_civitraza.dart` aplica el mismo lenguaje (Material 3; 24/18/16/14 sp; objetivos ≥48 dp). No cambia la lógica de GPS, la cola ni la sincronización.
+
+## Consolidación ejecutable CR-JOR-01 (2026-12-04)
+La base visual es shared/ui/civitraza.css, común a QA/DEMO. Inter variable está empaquetada en public/fonts/inter/ con OFL.txt; fuente oficial https://github.com/rsms/inter (docs/font-files/InterVariable.woff2 y LICENSE.txt). Sin dependencia de fuente externa en ejecución. Revisar precedencia tras navegación lazy y un contexto móvil nuevo.
+
+La planificación distingue padre colectivo y servicio individual. Directorio con detalle adyacente; asistente con servicios editables antes de confirmar transaccionalmente. SIG selecciona una agrupación persistida, no una fecha inferida; un marcador por vehículo, muestras/gaps originales. En móvil mapa antes de directorio y filtros secundarios plegables. Métricas separan padres, servicios y vehículos sin inferir cumplimiento.
+
+Se preservan las estructuras anteriores; importar CSS no acredita un rediseño nuevo completo ni aceptación AA. Flutter conserva tema/captura/colas; /api/mis-jornadas añade solo código/nombre del grupo propio. Corregida colisión Path restringiendo latlong2 a LatLng. Cartografía configurable con atribución y vista vectorial; proveedor productivo y QA física pendientes.
+
+Contexto GPS verificado (04/12): identificar persona/vehículo desde la asignación asociada a la evidencia, separar tramos por asignación y respetar el alcance histórico también en listados paginados. El campo responsable del contexto empresarial evita pedir facultades municipales al supervisor. La confirmación colectiva muestra empresa/período y recursos; el retiro del servicio activo conserva un editor disponible.

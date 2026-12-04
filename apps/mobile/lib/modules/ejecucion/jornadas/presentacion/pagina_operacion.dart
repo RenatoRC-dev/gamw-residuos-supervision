@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'estado_operativo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../shared/api/cliente_backend.dart';
@@ -323,10 +324,7 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
       ] else if (sesion.cambioContrasenaRequerido) ...[
         PrimerAcceso(sesiones: _sesiones!, salir: _salir, completado: () async { await _prepararCuentaGps(); await _refrescarEventos(); await _cargarJornadas(); await _recuperarGps(); }),
       ] else ...[
-        Text('Mi cuenta',style:Theme.of(context).textTheme.titleLarge),
-        Text('Sesión: ${sesion.nombreUsuario}'),
-        TextButton(onPressed: _salir, child: const Text('Cerrar sesión')),
-        const Text('Mis jornadas'),
+        Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Mi trabajo asignado',style:Theme.of(context).textTheme.titleLarge),Text('Sesión: ${sesion.nombreUsuario}') ])),TextButton.icon(onPressed:_salir,icon:const Icon(Icons.logout),label:const Text('Cerrar sesión'))]),
         TextButton(onPressed: _actualizar, child: const Text('Actualizar mis jornadas')),
         if (_jornadas.isEmpty) const Text('Sin jornadas cargadas para esta cuenta. Actualice al recuperar conexión.'),
         DropdownButton<String>(isExpanded: true, value: _asignacion, hint: const Text('Seleccione una asignación propia'),
@@ -335,15 +333,16 @@ class _PaginaOperacionState extends State<PaginaOperacion> with WidgetsBindingOb
           onChanged: _capturando ? null : (valor) { setState(() => _asignacion = valor); unawaited(_consultarEjecucion()); }),
         if (seleccion != null)
           ContextoJornadaAsignada(key: ValueKey(_asignacion), jornada: seleccion),
-        if (seleccion != null)
-          MapaJornada(key: ValueKey('mapa:$_asignacion'), jornada: seleccion,
-            muestras: _posiciones.where((p) => p.usuarioIdCaptura == sesion.usuarioId && p.asignacionJornadaId == _asignacion).map((p) => [p.longitud, p.latitud]).toList()),
         Wrap(spacing: 12, children: [
           FilledButton(onPressed: _cola == null || seleccion == null || _capturando || inicioConocido || seleccion['vigente'] != true || !intervaloPropio
             ? null : () => _registrar(TipoEventoEjecucion.inicio), child: const Text('Registrar INICIO')),
           FilledButton(onPressed: _cola == null || seleccion == null || _capturando || !inicioConocido || finConocido || !intervaloPropio
             ? null : () => _registrar(TipoEventoEjecucion.fin), child: const Text('Registrar FIN')),
         ]),
+        EstadoOperativo(gps:_estadoGps,envio:_estadoEnvio,pendientes:_posiciones.where((p)=>p.usuarioIdCaptura==sesion.usuarioId&&p.estado==EstadoSincronizacion.pendiente).length),
+        if (seleccion != null)
+          MapaJornada(key: ValueKey('mapa:$_asignacion'), jornada: seleccion,
+            muestras: _posiciones.where((p) => p.usuarioIdCaptura == sesion.usuarioId && p.asignacionJornadaId == _asignacion).map((p) => [p.longitud, p.latitud]).toList()),
         if (remoto.isNotEmpty) Text('Última consulta de ejecución: INICIO ${remoto['inicio'] == null ? 'no recibido' : 'recibido'} · FIN ${remoto['fin'] == null ? 'no recibido' : 'recibido'}. La copia puede estar desactualizada sin conexión.'),
         TextButton(onPressed: _cola == null || _sincronizando ? null : _sincronizar, child: const Text('Sincronizar pendientes')),
         if (seleccion != null)

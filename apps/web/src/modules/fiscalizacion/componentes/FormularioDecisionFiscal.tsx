@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { fiscalizacionApi, type ExpedienteFiscal } from '../api/fiscalizacion';
+import { fechaHoraBolivia } from '../../../shared/ui/fecha';
 
 export function FormularioDecisionFiscal({ token, jornada, expediente, guardado, fallo }: {
   token: string; jornada: string; expediente: ExpedienteFiscal; guardado: () => void; fallo: (e: unknown) => void;
@@ -30,7 +31,7 @@ export function FormularioDecisionFiscal({ token, jornada, expediente, guardado,
     <label>Fundamentación y observaciones<textarea required={categoria?.observacionesObligatorias} maxLength={20000} value={observaciones} onChange={e => setObservaciones(e.target.value)} /></label>
     <fieldset><legend>Inspecciones utilizadas como antecedente</legend>
       {expediente.inspecciones.map(i => <label key={i.id}><input type="checkbox" checked={inspecciones.includes(i.id)} onChange={e =>
-        setInspecciones(v => e.target.checked ? [...v, i.id] : v.filter(id => id !== i.id))} />{i.realizadaEn} · {i.observaciones}</label>)}
+        setInspecciones(v => e.target.checked ? [...v, i.id] : v.filter(id => id !== i.id))} />{fechaHoraBolivia(i.realizadaEn)} · {i.observaciones}</label>)}
       {!expediente.inspecciones.length && <p>Sin inspecciones conservadas; no se presume evidencia negativa.</p>}
     </fieldset>
     <label><input type="checkbox" required checked={confirmado} onChange={e => setConfirmado(e.target.checked)} />Confirmo registrar mi valoración humana sobre esta jornada, sin delegar el resultado al GPS.</label>

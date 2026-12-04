@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { elegirJornadaPaginada } from './paginacion.mjs';
+import { irA } from './navegacion.mjs';
+import { seleccionarReferencia } from './interfaz.mjs';
 
 // Únicamente vía VerificacionCorrectivaNavegadorIT. CU-23 (A3): verificación humana de la atención A4 en la interfaz real con JWT y categoría
 // SINTÉTICA de prueba (PENDING-07). Un rechazo definitivo (409) libera los datos para corregirlos; un resultado incierto (503) conserva la misma
@@ -27,21 +28,24 @@ test('CU-23: A3 verifica la atención (409 corregible, 503 reintentable); lector
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
   const abrirMunicipal = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Incidencias y actuaciones correctivas' }).click();
-    await elegirJornadaPaginada(page, 'Jornada', 'Siguiente', d.jornada);
-    await page.getByRole('heading', { name: `Acción ${d.accion}`, exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Incidencias y acciones correctivas', level: 1 }).waitFor();
+    // El directorio filtra por fecha; el expediente de la jornada se abre por su enlace directo (mismo que usan mapas y tableros).
+    await irA(page, `/correctivas?jornada=${d.jornada}`);
+    await accion().waitFor();
   };
-  const accion = () => page.locator('article').filter({ has: page.getByRole('heading', { name: `Acción ${d.accion}`, exact: true }) });
+  // Las identidades técnicas se conservan como atributos de datos; la interfaz muestra fechas y nombres legibles.
+  const accion = () => page.locator(`article[data-accion-id="${d.accion}"]`);
   const diag = async (f, e) => {
     const estado = await f.evaluate(x => ({ botones: [...x.querySelectorAll('button')].map(b => [b.textContent, b.disabled]),
       fieldset: x.querySelector('fieldset')?.disabled })).catch(() => 'sin formulario');
@@ -50,10 +54,14 @@ test('CU-23: A3 verifica la atención (409 corregible, 503 reintentable); lector
   };
   const cadenaVisible = async () => {
     const a = accion();
-    await a.getByText(d.descripcionAccion, { exact: true }).waitFor();
-    await a.getByText(`Solicitante ${d.solicitanteId}`, { exact: false }).waitFor();
-    await a.getByRole('heading', { name: `Atención ${d.respuesta}`, exact: true }).waitFor();
-    await a.getByText(`Autor ${d.operadorId} · comunicación`, { exact: false }).waitFor();
+    await a.getByText(d.descripcionAccion, { exact: true }).first().waitFor(); // también figura en la línea de tiempo
+    assert.equal(await a.getAttribute('data-solicitante'), d.solicitanteId, 'Solicitante conservado.');
+    const atencion = a.locator(`section[data-respuesta-id="${d.respuesta}"]`);
+    await atencion.getByRole('heading', { name: 'Atención empresarial', exact: true }).waitFor();
+    assert.equal(await atencion.getAttribute('data-autor'), d.operadorId, 'Autor de la atención conservado.');
+    await atencion.getByText(/^Comunicación /).waitFor();
+    const texto = await page.locator('main').innerText();
+    assert.ok(![d.accion, d.respuesta, d.operadorId, d.solicitanteId].some(id => texto.includes(id)), 'Sin identificadores técnicos visibles.');
   };
   try {
     // ================= Verificador municipal (CORRECTIVA_CONSULTAR + CORRECTIVA_VERIFICAR) =================
@@ -94,7 +102,8 @@ test('CU-23: A3 verifica la atención (409 corregible, 503 reintentable); lector
     await page.getByText('Registro confirmado por el servidor; historial anterior conservado.').waitFor();
     const verif = accion().locator('section').filter({ has: page.getByRole('heading', { name: `Verificación humana: ${d.nombreCategoria}`, exact: true }) });
     await verif.waitFor();
-    await verif.getByText(`Respuesta ${d.respuesta} · autor ${d.verificadorId}`, { exact: false }).waitFor();
+    assert.equal(await verif.getAttribute('data-respuesta-evaluada'), d.respuesta, 'La verificación evalúa la atención elegida.');
+    assert.equal(await verif.getAttribute('data-autor'), d.verificadorId, 'Autor municipal de la verificación.');
     await verif.getByText(`Comprobado en visita ${d.marca}`, { exact: true }).waitFor();
     assert.equal(cuerpos.length, 3);
     assert.notEqual(solicitud(cuerpos[0]), solicitud(cuerpos[1]), 'Tras un rechazo definitivo se genera una solicitud nueva.');
@@ -115,11 +124,9 @@ test('CU-23: A3 verifica la atención (409 corregible, 503 reintentable); lector
     await ingresar(d.operador);
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Atender correctivas de periodos autorizados' }).click();
-    const selector = page.getByLabel('Acción correctiva');
-    await page.locator(`option[value="${d.accion}"]`).waitFor({ state: 'attached', timeout: 20000 });
-    await selector.selectOption(d.accion);
+    await page.locator(`tr[data-accion="${d.accion}"]`).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 20000 });
     await page.getByRole('heading', { name: 'Verificaciones municipales registradas', exact: true }).waitFor();
-    await page.getByText(`Respuesta ${d.respuesta} · fiscalizador ${d.verificadorId}`, { exact: false }).waitFor();
+    await page.locator(`article[data-respuesta-evaluada="${d.respuesta}"][data-autor="${d.verificadorId}"]`).waitFor();
     assert.equal(await page.getByRole('button', { name: /Registrar verificación/ }).count(), 0, 'La empresa no verifica.');
 
     assert.equal(cuerpos.length, 3, 'Ni el lector ni la empresa envían verificaciones.');

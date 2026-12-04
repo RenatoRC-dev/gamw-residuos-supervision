@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { seleccionarReferencia } from './interfaz.mjs';
+import { elegirAntecedente } from './navegacion.mjs';
 
 // Únicamente vía PuntosCriticosNavegadorIT. CU-28 (A3): registro de un candidato a punto crítico por la interfaz real con JWT, rechazo de
 // coordenadas/antecedentes inválidos, reintento idempotente, 503 sin falso éxito, observaciones con historia, validación PENDING-10 cerrada
@@ -28,12 +30,20 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
-    assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    const respuesta = await login;
+    assert.equal(respuesta.status(), 200);
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
+    return (await respuesta.json()).tokenAcceso;
+  };
+  // Detalle del punto: identidad, autoría, antecedentes y coordenadas originales como atributos de datos (sin UUID visible).
+  const detalle = () => page.locator('section[aria-label="Detalle del punto"][data-punto-id]');
+  const elegirPunto = async id => {
+    await page.locator(`input[type=radio][value="${id}"]`).waitFor({ state: 'attached', timeout: 20000 });
+    await seleccionarReferencia(page, 'Punto registrado', id);
   };
   const salir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
   };
@@ -59,15 +69,16 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     try { await page.locator('[role=status]').filter({ hasText: texto }).first().waitFor({ timeout: 15000 }); }
     catch (e) { console.log(`DIAG mensajes: ${JSON.stringify(await page.locator('[role=status],[role=alert]').allTextContents())}`); throw e; }
   };
-  const candidato = 'Candidato sin validación municipal; no es referencia confirmada ni zona roja.';
+  const candidato = /^Candidato sin validación municipal\s*No es referencia confirmada ni zona roja\.$/;
   const nombre = `Candidato sintético ${d.marca}`;
   // Fecha observada en hora de Bolivia (UTC-4), dos horas antes de ahora, con segundos (datetime-local step=1).
   const observada = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 19);
   try {
     // ================= Registrador municipal (consulta + registro de puntos; consulta de reclamos e inspecciones) =================
     await page.goto(new URL('/acceso', base).href);
-    await ingresar(d.registrador);
+    const tokenRegistrador = await ingresar(d.registrador);
     await abrirPuntos();
+    await page.getByRole('button', { name: 'Nueva ubicación', exact: true }).click(); // registro bajo demanda
     const alta = formulario('Registrar ubicación para revisión municipal');
     await alta.waitFor();
     await page.getByText('Este registro no confirma por sí solo un punto crítico oficial; requiere actuación explícita de validación.').waitFor();
@@ -80,15 +91,19 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     await enviar(alta);
     assert.equal(registros.length, 0, 'Coordenada fuera de EPSG:4326 no se envía.');
     await llenar(alta, 'Latitud (EPSG:4326)', String(d.latitud));
-    // Reclamo inexistente: 400 definitivo; el formulario queda editable para corregir.
-    await llenar(alta, 'Reclamo de origen (UUID opcional)', '00000000-0000-4000-8000-0000000000aa');
-    const invalido = page.waitForResponse(r => r.url().endsWith('/api/puntos-criticos') && r.request().method() === 'POST');
+    // Reclamo inexistente: la interfaz solo ofrece reclamos autorizados; el servidor sigue rechazándolo (400) por la API.
+    const directo = await page.request.post(new URL('/api/puntos-criticos', base).href, { headers: { Authorization: `Bearer ${tokenRegistrador}` },
+      data: { solicitudId: crypto.randomUUID(), denominacion: `${nombre} inválido`, descripcion: 'Prueba de antecedente inexistente', longitud: d.longitud, latitud: d.latitud,
+        sustentoMunicipal: 'Sustento sintético', reclamoId: '00000000-0000-4000-8000-0000000000aa', inspeccionId: null } });
+    assert.equal(directo.status(), 400, 'Reclamo inexistente: rechazo definitivo del servidor.');
+    // Un rechazo definitivo (400) en la interfaz deja el formulario editable y no fija la solicitud.
+    await page.route('**/api/puntos-criticos', route => route.request().method() === 'POST'
+      ? route.fulfill({ status: 400, contentType: 'application/problem+json', body: '{"status":400}' }) : route.continue(), { times: 1 });
     await enviar(alta);
-    assert.equal((await invalido).status(), 400);
     await alta.getByText('Revise los campos. La solicitud inválida no se confirma.').waitFor();
     assert.equal(await alta.getByRole('button', { name: 'Reintentar misma solicitud' }).count(), 0, 'Un rechazo definitivo no fija la solicitud.');
-    await llenar(alta, 'Reclamo de origen (UUID opcional)', d.reclamo);
-    await llenar(alta, 'Inspección de soporte (UUID opcional, requiere permiso de consulta)', d.inspeccion);
+    await elegirAntecedente(alta, 'Reclamo recibido', d.reclamo);
+    await elegirAntecedente(alta, 'Inspección de campo', d.inspeccion, d.jornadaInspeccion);
     // Fallo de transporte: los datos quedan fijados y el reintento reutiliza la solicitud.
     await page.route('**/api/puntos-criticos', route => route.request().method() === 'POST' ? route.abort('failed') : route.continue(), { times: 1 });
     await enviar(alta);
@@ -104,11 +119,16 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     await mensaje('Registro confirmado; origen e historia conservados.');
     // Detalle: coordenadas EPSG:4326 [lon, lat], autoría, antecedentes y estado explícito de candidato.
     await page.getByRole('heading', { name: nombre, exact: true }).waitFor();
-    await page.getByText(`Coordenadas [longitud, latitud]: [${d.longitud}, ${d.latitud}] · EPSG:4326.`, { exact: true }).waitFor();
-    await page.getByText(`registrante ${d.registradorId}`, { exact: false }).waitFor();
-    await page.getByText(`Reclamo ${d.reclamo} · inspección ${d.inspeccion}.`, { exact: true }).waitFor();
-    await page.getByText(candidato, { exact: true }).waitFor();
-    await page.locator(`option[value="${punto.id}"]`).filter({ hasText: `${nombre} · Candidato sin validación` }).waitFor({ state: 'attached' });
+    assert.equal(await detalle().getAttribute('data-punto-id'), punto.id);
+    assert.equal(await detalle().getAttribute('data-coordenadas'), `${d.longitud}, ${d.latitud}`, 'EPSG:4326 [longitud, latitud] originales.');
+    assert.equal(await detalle().getAttribute('data-registrante'), d.registradorId, 'Autoría del registro.');
+    assert.equal(await detalle().getAttribute('data-reclamo'), d.reclamo);
+    assert.equal(await detalle().getAttribute('data-inspeccion'), d.inspeccion);
+    await detalle().getByText('Reclamo asociado · inspección asociada', { exact: true }).waitFor();
+    await page.getByText(candidato).waitFor();
+    await page.locator('label.ct-seleccion-fila').filter({ has: page.locator(`input[value="${punto.id}"]`) }).filter({ hasText: nombre }).filter({ hasText: 'Candidato sin validación' }).waitFor({ state: 'attached' });
+    const visible = await detalle().innerText();
+    assert.ok(![punto.id, d.reclamo, d.inspeccion, d.registradorId].some(x => visible.includes(x)), 'Identidades solo en atributos, no visibles.');
     assert.equal(await page.getByText('Validado municipalmente').count(), 0);
     // Sin facultad de validar: no hay formulario de validación.
     assert.equal(await page.getByRole('heading', { name: 'Validar identificación municipal' }).count(), 0);
@@ -118,32 +138,34 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     await obs.waitFor();
     await llenar(obs, 'Fecha observada (Bolivia)', observada);
     await llenar(obs, 'Observación', `Persiste acumulación ${d.marca}`);
-    await llenar(obs, 'Reclamo relacionado (UUID opcional)', d.reclamo);
+    await elegirAntecedente(obs, 'Reclamo recibido', d.reclamo);
     await page.route(`**/api/puntos-criticos/${punto.id}/observaciones`, route => route.fulfill({ status: 503, contentType: 'application/problem+json', body: '{"status":503}' }), { times: 1 });
     await enviar(obs);
     await mensaje('Operación no confirmada');
     assert.equal(await page.getByText(`Persiste acumulación ${d.marca}`, { exact: false }).count(), 0, 'Sin observación mostrada ante 503.');
     await obs.getByRole('button', { name: 'Reintentar misma solicitud' }).waitFor();
     await enviar(obs);
-    const historia = page.locator('section section p').filter({ hasText: `Persiste acumulación ${d.marca} · observada` });
+    const historia = detalle().locator('p[data-observacion]').filter({ hasText: `Persiste acumulación ${d.marca} · observada` });
     await historia.waitFor();
+    assert.equal(await historia.getAttribute('data-autor'), d.registradorId, 'Autor de la observación.');
+    assert.equal(await historia.getAttribute('data-reclamo'), d.reclamo, 'Reclamo relacionado.');
+    assert.equal(await historia.getAttribute('data-inspeccion'), null, 'Inspección no asociada.');
     const textoHistoria = await historia.textContent();
-    assert.ok(textoHistoria.includes(`autor ${d.registradorId}`) && textoHistoria.includes(`reclamo ${d.reclamo}`) && textoHistoria.includes('inspección No asociada'), textoHistoria);
+    assert.ok(textoHistoria.includes('con reclamo') && !textoHistoria.includes('con inspección'), textoHistoria);
     assert.equal(observaciones.length, 2);
     assert.equal(solicitud(observaciones[0]), solicitud(observaciones[1]), 'El reintento tras 503 reutiliza la solicitud.');
     // Una observación con reclamo asociado no oficializa el candidato.
-    await page.getByText(candidato, { exact: true }).waitFor();
+    await page.getByText(candidato).waitFor();
     await salir();
 
     // ================= Validador (consulta + validación): PENDING-10 cerrado, sin registro =================
     await ingresar(d.validador);
     await abrirPuntos();
-    const selector = page.locator(`select:has(option[value="${punto.id}"])`);
-    await selector.waitFor({ state: 'attached', timeout: 20000 });
-    await selector.selectOption(punto.id);
+    await elegirPunto(punto.id);
     await page.getByRole('heading', { name: nombre, exact: true }).waitFor();
-    await page.getByText('Validación bloqueada hasta habilitar política institucional PENDING-10. No se inventan criterios ni categorías.').waitFor();
-    await page.getByText(candidato, { exact: true }).waitFor();
+    // PENDING-10: sin política aprobada no hay validación posible.
+    await page.getByText('La validación requiere una política institucional aprobada; actualmente no está habilitada.').waitFor();
+    await page.getByText(candidato).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Validar identificación municipal' }).count(), 0, 'Sin política no hay formulario de validación.');
     assert.equal(await page.getByRole('heading', { name: 'Registrar ubicación para revisión municipal' }).count(), 0);
     assert.equal(await page.getByRole('heading', { name: 'Agregar observación sin borrar antecedentes' }).count(), 0);
@@ -152,16 +174,14 @@ test('CU-28: A3 registra y observa un candidato; validación PENDING-10 cerrada;
     // ================= Lector (solo PUNTO_CRITICO_CONSULTAR): historia completa, sin acciones =================
     await ingresar(d.lector);
     await abrirPuntos();
-    const lectura = page.locator(`select:has(option[value="${punto.id}"])`);
-    await lectura.waitFor({ state: 'attached', timeout: 20000 });
-    await lectura.selectOption(punto.id);
+    await elegirPunto(punto.id);
     await page.getByRole('heading', { name: nombre, exact: true }).waitFor();
-    await page.getByText(`Coordenadas [longitud, latitud]: [${d.longitud}, ${d.latitud}] · EPSG:4326.`, { exact: true }).waitFor();
-    await page.locator('section section p').filter({ hasText: `Persiste acumulación ${d.marca} · observada` }).waitFor();
-    await page.getByText(candidato, { exact: true }).waitFor();
+    assert.equal(await detalle().getAttribute('data-coordenadas'), `${d.longitud}, ${d.latitud}`);
+    await detalle().locator('p[data-observacion]').filter({ hasText: `Persiste acumulación ${d.marca} · observada` }).waitFor();
+    await page.getByText(candidato).waitFor();
     for (const titulo of ['Registrar ubicación para revisión municipal', 'Agregar observación sin borrar antecedentes', 'Validar identificación municipal'])
       assert.equal(await page.getByRole('heading', { name: titulo }).count(), 0, `El lector no ve «${titulo}».`);
-    assert.equal(await page.getByText('Validación bloqueada hasta habilitar').count(), 0, 'Sin facultad de validar no se ofrece la acción.');
+    assert.equal(await page.getByText('La validación requiere una política institucional aprobada').count(), 0, 'Sin facultad de validar no se ofrece la acción.');
     const alertas = (await page.locator('[role=alert]').allTextContents()).filter(t => t.trim());
     assert.deepEqual(alertas, [], 'El lector no ve errores.');
 

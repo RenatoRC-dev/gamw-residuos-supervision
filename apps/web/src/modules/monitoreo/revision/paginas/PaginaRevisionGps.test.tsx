@@ -65,7 +65,9 @@ it('entre dos envíos rápidos solo se muestra el último, aunque el primero res
   await act(async () => pendientes[0].resolver(resultado('jornada-A', 'ESTADO_DE_A')));
   expect(screen.getByText('ESTADO_DE_B')).toBeInTheDocument();
   expect(screen.queryByText('ESTADO_DE_A')).toBeNull();
-  expect(screen.getByText('Resultado de la consulta vigente: revisión integridad · jornada jornada-B.')).toBeInTheDocument();
+  // La identidad de la jornada consultada se conserva como atributo (no se muestra un identificador técnico).
+  expect(screen.getByText(/Resultado de la consulta vigente: revisión integridad de la jornada seleccionada\./)).toHaveAttribute('data-jornada-consultada', 'jornada-B');
+  expect(document.querySelectorAll('[data-jornada-consultada="jornada-A"]')).toHaveLength(0);
 });
 
 it('un error tardío de una consulta obsoleta no se muestra', async () => {

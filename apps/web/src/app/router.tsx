@@ -27,6 +27,9 @@ const PaginaCorrectivas = lazy(() => import('../modules/correctivas/paginas/Pagi
   .then(module => ({ default: module.PaginaCorrectivas })));
 const PaginaCorrectivasEmpresa = lazy(() => import('../modules/correctivas/paginas/PaginaCorrectivasEmpresa')
   .then(module => ({ default: module.PaginaCorrectivasEmpresa })));
+const PaginaMapaDia = lazy(() => import('../modules/monitoreo/dia/PaginaMapaDia').then(module => ({ default: module.PaginaMapaDia })));
+const PaginaMonitoreoEmpresa = lazy(() => import('../modules/monitoreo/empresa/PaginaMonitoreoEmpresa')
+  .then(module => ({ default: module.PaginaMonitoreoEmpresa })));
 const PaginaReprogramacionEmpresa = lazy(() => import('../modules/planificacion/jornadas/paginas/PaginaReprogramacionEmpresa')
   .then(module => ({ default: module.PaginaReprogramacionEmpresa })));
 const PaginaAdministracionUsuarios = lazy(() => import('../modules/administracion/identidad/paginas/PaginaAdministracionUsuarios')
@@ -52,6 +55,8 @@ export const appRoutes = [{ element: <ProveedorAutenticacion><AppShell /></Prove
   { path: '/mi-empresa', element:<Suspense fallback={<p role="status">Cargando mi empresa…</p>}><PaginaMiEmpresa/></Suspense> },
   { path: '/empresa/jornadas', element: <Suspense fallback={<p role="status">Cargando reprogramación…</p>}><PaginaReprogramacionEmpresa /></Suspense> },
   { path: '/empresa/correctivas', element: <Suspense fallback={<p role="status">Cargando atención empresarial…</p>}><PaginaCorrectivasEmpresa /></Suspense> },
+  { path: '/monitoreo/mapa-dia', element: <Suspense fallback={<p role="status">Cargando mapa del día…</p>}><PaginaMapaDia /></Suspense> },
+  { path: '/empresa/monitoreo', element: <Suspense fallback={<p role="status">Cargando monitoreo de empresa…</p>}><PaginaMonitoreoEmpresa /></Suspense> },
   { path: '/correctivas', element: <Suspense fallback={<p role="status">Cargando actuaciones…</p>}><PaginaCorrectivas /></Suspense> },
   { path: '/', element: <PaginaInicio /> },
   { path: '/acceso', element: <Suspense fallback={<p role="status">Cargando acceso…</p>}><PaginaAcceso /></Suspense> },

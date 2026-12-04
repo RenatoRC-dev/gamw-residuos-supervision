@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
-import { elegirJornadaPaginada } from './paginacion.mjs';
 
 // Únicamente vía TrayectoriaMunicipalNavegadorIT. CU-16 (A3): trayectoria GPS histórica de una jornada con JWT y permiso municipal
 // TRAYECTORIA_JORNADA_CONSULTAR. Los intervalos sin muestras NO acreditan recorrido; la línea inferida está apagada por defecto.
@@ -18,7 +17,8 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
   const errores = [];
   page.on('pageerror', x => errores.push(x.name));
   const mutaciones = [];
-  page.on('request', r => { if (r.method() !== 'GET' && !r.url().endsWith('/api/autenticacion/login')) mutaciones.push(`${r.method()} ${r.url()}`); });
+  // Ingreso y cierre de sesión (revocación en servidor) no son escrituras de la consulta.
+  page.on('request', r => { if (r.method() !== 'GET' && !/\/api\/autenticacion\/(login|cierre)$/.test(r.url())) mutaciones.push(`${r.method()} ${r.url()}`); });
   const ingresar = async nombre => {
     await page.getByLabel('Nombre de usuario', { exact: true }).fill(nombre);
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
@@ -26,7 +26,7 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
@@ -36,11 +36,15 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
   };
   // BD compartida: la jornada puede no estar en la primera página. Se reabre el listado (página 0) y el ayudante espera la carga
   // y avanza con la paginación real hasta el identificador exacto.
+  // La trayectoria de una jornada concreta se abre por su enlace directo (mismo que usan mapa del día, monitoreo y expediente).
   const elegir = async id => {
     await abrir();
-    await elegirJornadaPaginada(page, 'Jornada autorizada', 'Más jornadas', id);
+    await irA(page, `/trayectorias?jornada=${id}`);
     await page.locator(`section[data-jornada="${id}"]`).waitFor();
   };
+  const muestrasMostradas = () => page.locator('section[aria-label="Evidencia de la jornada"] dt', { hasText: /^Muestras$/ }).locator('xpath=following-sibling::dd[1]');
+  const unir = page.getByLabel('Unir muestras con trazos inferidos');
+  const inferidas = 'Los trazos grises punteados son conexiones visuales inferidas, no recorrido físico confirmado.';
   const filas = () => page.locator('tbody tr');
   const columna = async n => filas().evaluateAll((rs, i) => rs.map(r => r.dataset[['captura','capturado','recibido','coordenadas','precision','asignacion'][i]]), n);
   try {
@@ -52,12 +56,13 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     await elegir(d.j.cero);
     await page.getByText('No hay posiciones en esta consulta. No se fabrica una ubicación ni se concluye incumplimiento.').waitFor();
     assert.equal(await filas().count(), 0);
-    await page.getByText('Todas las muestras recibidas dentro del corte consultado.', { exact: false }).waitFor();
+    // Vista completa (no paginada) del corte consultado.
+    assert.equal(await muestrasMostradas().innerText(), 'ninguna');
+    assert.equal(await page.getByRole('button', { name: 'Muestras siguientes' }).isDisabled(), true);
     // Mapa contenido (los marcadores WebGL no se afirman por DOM) y línea inferida apagada por defecto.
     const mapa = page.locator('.maplibregl-map').first();
     await mapa.waitFor();
     assert.deepEqual(await mapa.evaluate(n => [getComputedStyle(n).position, getComputedStyle(n).overflow]), ['relative', 'hidden']);
-    const unir = page.getByLabel('Unir muestras de esta página con trazos inferidos');
     assert.equal(await unir.isChecked(), false, 'La línea inferida está apagada por defecto.');
     assert.equal(await page.getByText('conexiones visuales inferidas', { exact: false }).count(), 0);
 
@@ -77,29 +82,28 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     assert.deepEqual(await columna(5), d.orden.map(() => d.asignacionVarias), 'Vínculo con la asignación original.');
     assert.ok(Date.parse(d.orden[0].recibidoEn) > Date.parse(d.orden[3].recibidoEn), 'La primera por captura fue la última recibida (sincronización tardía).');
     await page.locator(`section[data-version-ruta="${d.versionOriginal}"]`).waitFor();
-    await page.getByRole('heading', { name: /· versión 1$/ }).waitFor();
+    await page.getByText(/· versión 1 \(histórica de la jornada\)$/).waitFor();
     await page.getByText('Los intervalos sin muestras no acreditan recorrido.', { exact: false }).waitFor();
     // Línea inferida: solo al activarla, y rotulada.
     await unir.check();
-    await page.getByText('Los segmentos discontinuos son conexiones visuales inferidas, no recorrido físico confirmado.').waitFor();
+    await page.getByText(inferidas).waitFor();
     await unir.uncheck();
     assert.equal(await page.getByText('conexiones visuales inferidas', { exact: false }).count(), 0);
 
     // ---- Jornada con versión posterior de ruta: cada una conserva su referencia ----
     await elegir(d.j.v2);
-    await page.getByRole('heading', { name: /· versión 2$/ }).waitFor();
+    await page.getByText(/· versión 2 \(histórica de la jornada\)$/).waitFor();
     await page.locator(`section[data-version-ruta="${d.versionNueva}"]`).waitFor();
 
     // ---- Paginación (500 + 5) con advertencia explícita de vista parcial ----
     await elegir(d.j.paginada);
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 500);
-    await page.getByText('Muestras 1–500.', { exact: false }).waitFor();
-    await page.getByText('Vista paginada; no representa toda la trayectoria en una sola página.', { exact: false }).waitFor();
+    // Advertencia explícita de vista parcial en el rango de muestras.
+    await page.getByText('1–500 (vista paginada)', { exact: true }).waitFor();
     const primera = (await columna(0))[0];
     await page.getByRole('button', { name: 'Muestras siguientes' }).click();
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 5);
-    await page.getByText('Muestras 501–505.', { exact: false }).waitFor();
-    await page.getByText('Vista paginada', { exact: false }).waitFor();
+    await page.getByText('501–505 (vista paginada)', { exact: true }).waitFor();
     assert.ok(!(await columna(0)).includes(primera), 'Sin repetir muestras entre páginas.');
     assert.equal(await page.getByRole('button', { name: 'Muestras siguientes' }).isDisabled(), true, 'Límite de la última página.');
     await page.getByRole('button', { name: 'Muestras anteriores' }).click();
@@ -113,7 +117,7 @@ test('CU-16: A3 consulta trayectorias (0, 1, N muestras, orden por captura, pagi
     // ================= A4 (periodo): sin acceso a trayectorias (D1: no se amplía) =================
     for (const nombre of [d.operador, d.sinPermiso]) {
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-      await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+      await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
       const token = await ingresar(nombre);
       // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin datos ni formularios.

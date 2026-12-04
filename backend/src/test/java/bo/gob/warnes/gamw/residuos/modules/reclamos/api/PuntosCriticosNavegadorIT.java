@@ -88,6 +88,7 @@ class PuntosCriticosNavegadorIT extends IntegracionPostgresV8 {
             var payload=new LinkedHashMap<String,Object>();
             payload.put("clave",clave); payload.put("registrador",registrador); payload.put("validador",validador); payload.put("lector",lector); payload.put("marca",sufijo);
             payload.put("registradorId",registradorId.toString()); payload.put("reclamo",reclamo.toString()); payload.put("inspeccion",inspeccion.toString());
+            payload.put("jornadaInspeccion",jornada.toString()); // la inspección se elige dentro de su jornada (selección buscable)
             payload.put("longitud",LON); payload.put("latitud",LAT);
             var prueba=new ProcessBuilder("node","--test","e2e/flujo-punto-critico.test.mjs").directory(directorio.toFile()).redirectErrorStream(true);
             var env=prueba.environment();

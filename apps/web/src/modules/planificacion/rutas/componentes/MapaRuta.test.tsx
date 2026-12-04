@@ -5,6 +5,7 @@ import type { GeometriaLineString } from '../modelo/geometria';
 
 const map = vi.hoisted(() => ({ mostrarPersistida: vi.fn(), dibujarLinea: vi.fn(), editarLinea: vi.fn(), limpiarBorrador: vi.fn(), destruir: vi.fn() }));
 vi.mock('../../../../shared/map/adaptadorMapaRuta', () => ({
+  URL_ENRUTAMIENTO: '',
   crearMapaRuta: (_container: HTMLElement, callbacks: { ready(): void }) => { callbacks.ready(); return map; },
 }));
 

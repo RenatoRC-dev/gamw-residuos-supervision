@@ -244,6 +244,13 @@ class FlujoMunicipalNavegadorIT extends IntegracionPostgresV8 {
             assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> jdbc.update("DELETE FROM respuesta_correctiva WHERE accion_id=?",accion))).isNotNull();
 
             // 6) CU-20 (A3): alta de inspección SIN fotografías por la UI (fallo de transporte + reintento idempotente), visible en expediente e historial
+            // Reproducir la carga de la regresión completa: el antecedente queda después de cuatro páginas
+            // del servidor. Solo fixtures de la base efímera, sin ejecuciones ni recursos adicionales.
+            jdbc.update("""
+                INSERT INTO jornada(id,periodo_servicio_id,ruta_version_id,inicio_programado,vigente,creado_en,actualizado_en)
+                SELECT gen_random_uuid(),?,?,timestamptz '2026-11-09 12:00:00+00'+n*interval '1 minute',true,now(),now()
+                FROM generate_series(1,205) n
+                """,periodo,version);
             java.time.LocalDateTime local=java.time.LocalDateTime.now(java.time.ZoneOffset.ofHours(-4)).minusMinutes(10).truncatedTo(ChronoUnit.SECONDS);
             String observacionInspeccion="Observación de campo sintética CU-20 "+sufijo;
             env.put("GAMW_WEB_TEST_INSPECTOR",inspector);

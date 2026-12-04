@@ -10,7 +10,7 @@ test('UX-02.4: roles, lote múltiple, exclusiones, impacto compartido y JWT vige
   const browser=await chromium.launch();const ctx=await browser.newContext();const userCtx=await browser.newContext();const page=await ctx.newPage(), otra=await userCtx.newPage();
   page.setDefaultTimeout(12000);otra.setDefaultTimeout(12000);
   const errores=[];page.on('pageerror',e=>errores.push(e.message));otra.on('pageerror',e=>errores.push(e.message));
-  async function login(p,n){await p.goto(new URL('/acceso',base).href);await p.getByLabel('Nombre de usuario',{exact:true}).fill(n);await p.getByLabel('Contraseña',{exact:true}).fill(d.clave);await p.getByRole('button',{name:'Ingresar',exact:true}).click();await p.getByRole('heading',{name:'Usuario autenticado',exact:true}).waitFor();}
+  async function login(p,n){await p.goto(new URL('/acceso',base).href);await p.getByLabel('Nombre de usuario',{exact:true}).fill(n);await p.getByLabel('Contraseña',{exact:true}).fill(d.clave);await p.getByRole('button',{name:'Ingresar',exact:true}).click();await p.getByRole('heading',{name:/^(Usuario autenticado|Panel principal)$/}).first().waitFor();}
   async function abrirCuenta(){
     await irA(page,'/administracion/usuarios');await page.getByRole('tab',{name:'Usuarios',exact:true}).click();if(await page.getByRole('button',{name:'Volver al directorio'}).isVisible())await page.getByRole('button',{name:'Volver al directorio'}).click();await page.getByLabel('Buscar usuarios',{exact:true}).fill(d.objetivo);
     await page.getByRole('row').filter({hasText:d.objetivo}).locator('.ct-enlace-cuenta').click();await page.getByRole('heading',{name:'Perfil de acceso',exact:true}).waitFor();

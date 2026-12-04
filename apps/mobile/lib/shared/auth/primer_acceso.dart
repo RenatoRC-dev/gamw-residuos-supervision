@@ -39,11 +39,12 @@ class _PrimerAccesoState extends State<PrimerAcceso> {
       _confirmacion.clear();
       await widget.completado();
     } on Object {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
               'No se confirmó el cambio. Revise su contraseña temporal y la conexión. Si la sesión venció, vuelva a ingresar.',
         );
+      }
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }

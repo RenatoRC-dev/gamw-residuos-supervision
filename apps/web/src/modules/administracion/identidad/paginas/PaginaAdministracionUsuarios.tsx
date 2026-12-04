@@ -30,7 +30,6 @@ export function PaginaAdministracionUsuarios() {
   const ubicacion = useLocation();
   const qa = useCapacidades().efectivas?.rbacQaHabilitado === true;
   return <main className={`pagina pagina-admin ${qa?'ct-pagina-admin':''}`}>
-    {!qa && <Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link>}
     <EncabezadoPagina seccion="Administración" titulo="Usuarios y permisos" descripcion="Personas, cuentas de usuario y perfiles de acceso del sistema."/>
     {sesion ? qa ? <EspacioAdministracion key={ubicacion.search} cuentaInicial={new URLSearchParams(ubicacion.search).get('cuenta')??''} token={sesion.tokenAcceso} detalle={(id,opciones,actualizar,nombreActor)=><Detalle key={`${sesion.tokenAcceso}:${id}`} token={sesion.tokenAcceso} id={id} opciones={opciones} vencer={cerrar} nombreActor={nombreActor} actualizar={actualizar}/>}/> : <Administracion key={sesion.tokenAcceso} token={sesion.tokenAcceso} usuarioActual={sesion.usuarioId} vencer={cerrar} /> : <Link to="/acceso">Inicie sesión.</Link>}
   </main>;

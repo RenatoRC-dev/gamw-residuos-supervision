@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { baseAislada } from './entorno-aislado.mjs';
 import { chromium } from 'playwright';
 import { pestana } from './interfaz.mjs';
+import { irA } from './navegacion.mjs';
 const base = baseAislada();
 
 // CU-04/CU-05/CU-07 parcial. Solo datos sintéticos propios; sin informes ni capturas.
@@ -13,9 +14,11 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
   const personasPropias = [];
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
-  const headers = { 'X-GAMW-Development': 'gamw-desarrollo' };
+  const headers = {};
   const errores = [];
   page.on('pageerror', e => errores.push(e.message));
+  const datos=JSON.parse(process.env.GAMW_WEB_TEST_DATOS);
+  const ingresar=async()=>{await page.goto(`${base}/acceso`);await page.getByLabel('Nombre de usuario',{exact:true}).fill(datos.usuario);await page.getByLabel('Contraseña',{exact:true}).fill(datos.clave);const respuesta=page.waitForResponse(r=>r.url().endsWith('/api/autenticacion/login'));await page.getByRole('button',{name:'Ingresar',exact:true}).click();const r=await respuesta;assert.equal(r.status(),200,await r.text());headers.Authorization=`Bearer ${(await r.json()).tokenAcceso}`;await page.waitForURL(`${base}/`);await irA(page,'/operadores');};
   async function leer(ruta) {
     const respuesta = await page.request.get(`${base}/api${ruta}`, { headers });
     assert.equal(respuesta.status(), 200); return respuesta.json();
@@ -29,13 +32,21 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
       assert.equal(Object.hasOwn(respuesta.request().postDataJSON(), 'funcionOperativaIds'), false);
     }
     const datos = await respuesta.json();
-    await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
+    if(ruta.startsWith('/incorporacion')&&ruta.endsWith('/personas'))await page.getByRole('form',{name:'Datos de incorporación'}).waitFor();
+    else await page.getByRole('status').filter({ hasText: /Cambios guardados|Persona incorporada|Identidad actualizada|Estado de identidad actualizado|Vínculo actualizado/ }).first().waitFor();
     return datos;
   }
   // UX-02.1: formularios bajo pedido y pestañas de la empresa seleccionada.
   const abrir = boton => page.getByRole('button', { name: boton, exact: true }).click();
+  const incorporar=async(empresa,persona,periodo,inicio,funciones)=>{
+    await page.getByRole('region',{name:'Personal de la empresa',exact:true}).getByRole('button',{name:'Incorporar persona',exact:true}).click();
+    await page.getByRole('searchbox',{name:'Buscar persona existente',exact:true}).fill(persona.ci);await abrir('Usar persona');
+    const form=page.getByRole('form',{name:'Datos de incorporación'});await form.getByLabel(/^Período de servicio/).selectOption(periodo.id);await form.getByLabel('Inicio del vínculo',{exact:true}).fill(inicio);
+    for(const f of funciones)await form.getByRole('checkbox',{name:f,exact:true}).check();await form.getByLabel('Justificación',{exact:true}).fill('Prueba sintética del vínculo y sus antecedentes.');
+    const r=page.waitForResponse(r=>r.url().endsWith(`/api/incorporacion/empresas/${empresa.id}/vinculos`)&&r.request().method()==='POST');await form.getByRole('button',{name:'Incorporar persona',exact:true}).click();const respuesta=await r;assert.equal(respuesta.status(),200,await respuesta.text());await page.getByRole('dialog').waitFor({state:'detached'});const detalle=await respuesta.json();const filas=await leer(`/empresas-operadoras/${empresa.id}/personal`);const resultado=filas.find(v=>v.id===detalle.vinculo.id);assert.ok(resultado);return resultado;
+  };
   try {
-    await page.goto(`${base}/operadores`);
+    await ingresar();
     await abrir('Nueva empresa');
     await page.getByLabel('Razón social').fill(marca);
     const empresa = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201);
@@ -47,20 +58,15 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     await page.getByLabel('Nombre comercial').fill('Prueba sintética no oficial');
     await guardar('Guardar empresa', `/empresas-operadoras/${empresa.id}`, 'PUT', 200);
 
-    await abrir('Nueva persona');
-    await page.getByLabel('CI', { exact: true }).fill(`${marca}-1A`);
-    await page.getByLabel('Nombres', { exact: true }).fill('Persona sintética');
-    const persona = await guardar('Crear persona', '/personas', 'POST', 201);
+    await pestana(page,'Personal');await abrir('Nueva persona');
+    await page.getByLabel('Documento de identidad *', { exact: true }).fill(`${marca}-1A`);
+    await page.getByLabel('Nombres *', { exact: true }).fill('Persona sintética');await page.getByLabel('Justificación del registro').fill('Identidad sintética sin cuenta automática.');
+    const persona = await guardar('Crear persona', `/incorporacion/empresas/${empresa.id}/personas`, 'POST', 200);
     personasPropias.push(persona.id);
     assert.equal(persona.ci, `${marca}-1A`);
     assert.equal(persona.apellidoPaterno, null);
     assert.equal(persona.apellidoMaterno, null);
-    await page.getByRole('button', { name: 'Editar persona', exact: true }).click();
-    await page.getByLabel('Teléfono', { exact: true }).fill('001-ABC');
-    await guardar('Guardar persona', `/personas/${persona.id}`, 'PUT', 200);
-    assert.equal((await guardar('Desactivar persona', `/personas/${persona.id}/estado`, 'PATCH', 200)).activo, false);
-    assert.equal((await guardar('Activar persona', `/personas/${persona.id}/estado`, 'PATCH', 200)).activo, true);
-    const identidad = await leer(`/personas/${persona.id}`);
+    assert.equal((await leer(`/empresas-operadoras/${empresa.id}/personal`)).length,0,'Registrar una identidad no crea una afiliación.');await abrir('Cerrar confirmación');
 
     await pestana(page, 'Periodos');
     await abrir('Nuevo periodo');
@@ -74,13 +80,11 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.equal((await guardar('Activar periodo', `/empresas-operadoras/${empresa.id}/periodos/${periodo.id}/estado`, 'PATCH', 200)).activo, true);
 
     await pestana(page, 'Personal');
-    await abrir('Registrar vínculo de personal');
-    await page.getByLabel('Persona del vínculo').selectOption(persona.id);
-    await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-01-01');
-    await page.getByRole('checkbox', { name: 'Conductor', exact: true }).check();
-    await page.getByRole('checkbox', { name: 'Supervisor de empresa', exact: true }).check();
-    const vinculo = await guardar('Asociar persona', `/empresas-operadoras/${empresa.id}/personal`, 'POST', 201);
+    const vinculo = await incorporar(empresa,persona,periodo,'2026-01-01',['Conductor','Supervisor de empresa']);
     assert.equal(vinculo.funcionesOperativas.length, 2);
+    await abrir('Editar persona');await page.getByLabel('Teléfono',{exact:true}).fill('001-ABC');await guardar('Guardar persona',`/personas/${persona.id}`,'PUT',200);
+    for(const [boton,activo]of [['Desactivar persona',false],['Activar persona',true]]){await abrir('Editar persona');await page.getByText('Cambiar estado de la identidad',{exact:true}).click();await page.getByRole('checkbox',{name:'Confirmo el cambio de estado de la identidad.'}).check();assert.equal((await guardar(boton,`/personas/${persona.id}/estado`,'PATCH',200)).activo,activo);}
+    const identidad=await leer(`/personas/${persona.id}`);
     await page.getByRole('button', { name: 'Editar vínculo', exact: true }).click();
     await page.getByLabel('Fin del vínculo', { exact: true }).fill('2026-02-01');
     await page.getByRole('checkbox', { name: 'Vínculo activo', exact: true }).uncheck();
@@ -89,10 +93,7 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.deepEqual(cerrado.funcionesOperativas, vinculo.funcionesOperativas);
     assert.deepEqual(await leer(`/personas/${persona.id}`), identidad);
 
-    await abrir('Registrar vínculo de personal');
-    await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-03-01');
-    await page.getByRole('checkbox', { name: 'Conductor', exact: true }).check();
-    const segundo = await guardar('Asociar persona', `/empresas-operadoras/${empresa.id}/personal`, 'POST', 201);
+    const segundo = await incorporar(empresa,persona,periodo,'2026-03-01',['Conductor']);
     assert.notEqual(segundo.id, vinculo.id);
     assert.equal(segundo.funcionesOperativas.length, 1);
     const historial = await leer(`/empresas-operadoras/${empresa.id}/personal`);
@@ -103,12 +104,9 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     await page.getByLabel('Razón social').fill(`${marca}-SEGUNDA`);
     const otra = await guardar('Crear empresa', '/empresas-operadoras', 'POST', 201);
     empresasPropias.push(otra.id);
+    await pestana(page,'Periodos');await abrir('Nuevo periodo');await page.getByLabel('Inicio del periodo').fill('2026-01-01');await page.getByLabel('Fin del periodo').fill('2027-12-31');const otroPeriodo=await guardar('Crear periodo',`/empresas-operadoras/${otra.id}/periodos`,'POST',201);
     await pestana(page, 'Personal');
-    await abrir('Registrar vínculo de personal');
-    await page.getByLabel('Persona del vínculo').selectOption(persona.id);
-    await page.getByLabel('Inicio del vínculo', { exact: true }).fill('2026-04-01');
-    await page.getByRole('checkbox', { name: 'Supervisor de empresa', exact: true }).check();
-    const otro = await guardar('Asociar persona', `/empresas-operadoras/${otra.id}/personal`, 'POST', 201);
+    const otro=await incorporar(otra,persona,otroPeriodo,'2026-04-01',['Supervisor de empresa']);
     assert.equal(otro.personaId, persona.id);
 
     const periodosAntes = await leer(`/empresas-operadoras/${empresa.id}/periodos`);
@@ -126,6 +124,7 @@ test('Slice 2A: registro operativo e historia persona-empresa desde la web', { t
     assert.equal((await (await reactivacion).json()).activo, true);
     await page.getByRole('status').filter({ hasText: 'Cambios guardados.' }).waitFor();
     await page.reload();
+    await ingresar();
     await page.getByRole('row').filter({ hasText: `000-${marca}` }).getByRole('button', { name: 'Seleccionar empresa', exact: true }).click();
     await pestana(page, 'Personal');
     await page.getByRole('region', { name: 'Personal de la empresa', exact: true }).getByRole('button', { name: 'Editar vínculo', exact: true }).nth(1).waitFor();

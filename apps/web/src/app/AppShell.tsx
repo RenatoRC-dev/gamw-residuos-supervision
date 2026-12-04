@@ -196,8 +196,8 @@ function MarcoTrabajo() {
                 <Icono nombre="abajo" tamano={14} className="nav-grupo-flecha" />
               </button>}
               <ul id={`nav-lista-${g.id}`} aria-labelledby={g.id !== 'general' ? `nav-${g.id}` : undefined} hidden={!abierto}>
-                {g.enlaces.map(e => <li key={e.ruta}>
-                  <NavLink to={e.ruta} end={e.ruta === '/'} className="nav-enlace">
+                {g.enlaces.filter(e => !e.fusionadoEn || !g.enlaces.some(x => x.ruta === e.fusionadoEn)).map(e => <li key={e.ruta}>
+                  <NavLink to={e.ruta} end={e.ruta === '/'} className="nav-enlace" aria-current={e.activoEn?.includes(pathname) ? 'page' : undefined}>
                     <Icono nombre={e.icono} />
                     <span className="nav-etiqueta">{e.etiqueta}{accesos[e.ruta] === 'sin-verificar' && <span className="visualmente-oculto"> (acceso no verificado)</span>}</span>
                     {accesos[e.ruta] === 'sin-verificar' && <Icono nombre="info" tamano={14} className="nav-marca" />}
@@ -216,7 +216,7 @@ function MarcoTrabajo() {
       role="group" aria-labelledby="menu-compacto-titulo" style={{ top: flotante.top }} onBlur={salirFlotante}>
       <p className="menu-compacto-titulo" id="menu-compacto-titulo">{grupoFlotante.titulo}</p>
       <ul>
-        {grupoFlotante.enlaces.map(e => <li key={e.ruta}>
+        {grupoFlotante.enlaces.filter(e => !e.fusionadoEn || !grupoFlotante.enlaces.some(x => x.ruta === e.fusionadoEn)).map(e => <li key={e.ruta}>
           <NavLink to={e.ruta} className="menu-compacto-enlace"><Icono nombre={e.icono} tamano={18} />{e.etiqueta}</NavLink>
         </li>)}
       </ul>
@@ -232,12 +232,15 @@ function MarcoTrabajo() {
         </button>
         <img className="barra-isotipo solo-movil" src={ISOTIPO} alt="" width={28} height={28} />
         <div className="barra-contexto">
+          {/* Raíz de ubicación única para todas las vistas internas (sustituye los enlaces «Inicio» por página). */}
+          {pathname !== '/acceso' && <Link to="/" className="barra-grupo barra-inicio" aria-current={pathname === '/' ? 'page' : undefined}>Inicio</Link>}
           {contexto.grupo && <span className="barra-grupo">{contexto.grupo}</span>}
           <span className="barra-titulo">{contexto.titulo}</span>
         </div>
         <MenuSesion />
       </header>
-      {entornoPruebas&&<div className="ct-entorno">Entorno de pruebas · Datos sintéticos</div>}
+      {import.meta.env.VITE_GAMW_ENTORNO_DEMO === 'true' ? <div className="ct-entorno">Entorno de demostración</div>
+        : entornoPruebas && <div className="ct-entorno">Entorno de pruebas · Datos sintéticos</div>}
       <div className="contenido" id="contenido" tabIndex={-1}>
         <GuardiaRuta />
       </div>
@@ -285,7 +288,6 @@ function SinAutorizacion({ titulo, grupo, ruta }: { titulo: string; grupo: strin
       ? 'Su cuenta no tiene una concesión de periodo vigente que autorice esta vista.'
       : 'No tiene autorización municipal para consultar esta vista.';
   return <main className="pagina pagina-estado">
-    <Link to="/" className="enlace-volver"><Icono nombre="izquierda" tamano={16} />Inicio</Link>
     <section className="tarjeta estado-acceso" aria-labelledby="titulo-sin-autorizacion">
       <span className="estado-acceso-icono estado-acceso-denegado"><Icono nombre="escudo" tamano={28} /></span>
       <p className="antetitulo">Acceso restringido · {titulo}</p>

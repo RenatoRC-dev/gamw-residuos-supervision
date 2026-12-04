@@ -60,11 +60,11 @@ export function AccesosRbacQa({ token, id, usuarioActual, opciones, actualizado 
       {!editable && <p className="ct-nota">{datos.cuenta.administracionProtegida ? 'Cuenta administrativa protegida. Su acceso está reservado.' : datos.cuenta.id === usuarioActual ? 'No puede modificar su propio acceso.' : 'Cuenta inactiva: cambios bloqueados.'}</p>}
       <dl className="ct-cifras-acceso" aria-label="Resumen del acceso">
         <div><dt>Perfil</dt><dd>{datos.roles.length ? datos.roles.map(r=>nombrePerfil(r)).join(', ') : 'Sin perfil'}</dd></div>
-        <div><dt>Acceso efectivo</dt><dd>{acceso.efectivos.length} permisos · {modulos(acceso.efectivos)} módulos</dd></div>
+        <div><dt>Acceso efectivo</dt><dd>{acceso.efectivos.length ? `${acceso.efectivos.length} permisos · ${modulos(acceso.efectivos)} módulos` : datos.roles.length ? 'Operación móvil (jornadas asignadas)' : 'Sin acceso'}</dd></div>
         {!!acceso.adicionales.length&&<div><dt>Adicionales</dt><dd>{acceso.adicionales.length}</dd></div>}
         {!!acceso.restricciones.length&&<div className="ct-cifra-aviso"><dt>Restringidos</dt><dd>{acceso.restricciones.length}</dd></div>}
       </dl>
-      <section className="ct-bloque-acceso"><div className="ct-seccion-titulo"><div><h3>Acceso efectivo</h3><p>{acceso.efectivos.length?'Lo que esta cuenta puede hacer hoy, agrupado por módulo.':'Sin permisos administrativos. Las asignaciones operativas se consultan en la aplicación móvil.'}</p></div>
+      <section className="ct-bloque-acceso"><div className="ct-seccion-titulo"><div><h3>Acceso efectivo</h3><p>{acceso.efectivos.length?'Lo que esta cuenta puede hacer hoy, agrupado por módulo.':'Acceso operativo móvil: jornadas asignadas, vehículo y ruta de cada jornada, inicio y fin, envío de GPS e incidencias. Sin funciones administrativas web.'}</p></div>
         <div className="acciones-formulario">{!!acceso.efectivos.length&&verTodos('Acceso efectivo',acceso.efectivos)}{editable&&!!datos.efectivos.length&&<Boton variante="terciario" onClick={()=>abrirPermisos('EXCLUIR')}>Restringir acceso individual</Boton>}</div></div>
         {resumen(acceso.efectivos)}
       </section>

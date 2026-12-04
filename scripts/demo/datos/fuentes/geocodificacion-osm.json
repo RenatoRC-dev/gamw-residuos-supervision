@@ -1,0 +1,493 @@
+{
+ "Valle Sanchez, Warnes, Bolivia": [
+  {
+   "place_id": 12415446,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 492286566,
+   "lat": "-17.6596715",
+   "lon": "-63.1642236",
+   "category": "landuse",
+   "type": "residential",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "neighbourhood",
+   "name": "Valle Sanchez",
+   "display_name": "Valle Sanchez, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.6627545",
+    "-17.6551299",
+    "-63.1687221",
+    "-63.1600643"
+   ]
+  }
+ ],
+ "Integracion del Norte, Warnes, Bolivia": [
+  {
+   "place_id": 428649311,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 5548372364,
+   "lat": "-17.5981651",
+   "lon": "-63.1708984",
+   "category": "place",
+   "type": "suburb",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "suburb",
+   "name": "Integración del Norte",
+   "display_name": "Integración del Norte, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.6181651",
+    "-17.5781651",
+    "-63.1908984",
+    "-63.1508984"
+   ]
+  }
+ ],
+ "Satelite Norte, Warnes, Bolivia": [
+  {
+   "place_id": 12435223,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 3049822600,
+   "lat": "-17.6029928",
+   "lon": "-63.1342489",
+   "category": "place",
+   "type": "suburb",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "suburb",
+   "name": "Satelite Norte",
+   "display_name": "Satelite Norte, Potrero Largo, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.6229928",
+    "-17.5829928",
+    "-63.1542489",
+    "-63.1142489"
+   ]
+  }
+ ],
+ "Pentaguazu, Warnes, Bolivia": [
+  {
+   "place_id": 12528107,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 13606577703,
+   "lat": "-17.5621277",
+   "lon": "-63.1039151",
+   "category": "place",
+   "type": "neighbourhood",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "neighbourhood",
+   "name": "Urbanización Pentaguazu 1 Fase 2",
+   "display_name": "Urbanización Pentaguazu 1 Fase 2, Motacú Chuchío, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5721277",
+    "-17.5521277",
+    "-63.1139151",
+    "-63.0939151"
+   ]
+  },
+  {
+   "place_id": 12375657,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 842912488,
+   "lat": "-17.5568737",
+   "lon": "-63.0531219",
+   "category": "landuse",
+   "type": "residential",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "residential",
+   "name": "Urbanización Pentaguazú 5",
+   "display_name": "Urbanización Pentaguazú 5, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5750516",
+    "-17.5388193",
+    "-63.0858095",
+    "-63.0203524"
+   ]
+  },
+  {
+   "place_id": 12432381,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 844410202,
+   "lat": "-17.5772841",
+   "lon": "-63.0528988",
+   "category": "landuse",
+   "type": "residential",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "residential",
+   "name": "Urbanización Pentaguazú 4",
+   "display_name": "Urbanización Pentaguazú 4, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5962464",
+    "-17.5578997",
+    "-63.0736958",
+    "-63.0278627"
+   ]
+  }
+ ],
+ "Juan Pablo II, Warnes, Bolivia": [],
+ "Buena Fe, Warnes, Bolivia": [
+  {
+   "place_id": 12425218,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 828616371,
+   "lat": "-17.6160277",
+   "lon": "-63.1361741",
+   "category": "amenity",
+   "type": "marketplace",
+   "place_rank": 30,
+   "importance": 4.351644159604818e-05,
+   "addresstype": "amenity",
+   "name": "Mercado Buena Fe",
+   "display_name": "Mercado Buena Fe, Camino a Clara Chuchio, Satelite Norte, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.6168628",
+    "-17.6151927",
+    "-63.1372180",
+    "-63.1351301"
+   ]
+  }
+ ],
+ "Chuchio, Warnes, Bolivia": [
+  {
+   "place_id": 12377010,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 438982535,
+   "lat": "-17.5542877",
+   "lon": "-63.1136351",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Motacú Chuchio",
+   "display_name": "Motacú Chuchio, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5563766",
+    "-17.5521639",
+    "-63.1161329",
+    "-63.1114824"
+   ]
+  },
+  {
+   "place_id": 12453352,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 4574015740,
+   "lat": "-17.6170912",
+   "lon": "-63.1050994",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Clara Chuchio",
+   "display_name": "Clara Chuchio, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.6370912",
+    "-17.5970912",
+    "-63.1250994",
+    "-63.0850994"
+   ]
+  },
+  {
+   "place_id": 12412381,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 4572811543,
+   "lat": "-17.5548227",
+   "lon": "-63.1156469",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Motacú Chuchío",
+   "display_name": "Motacú Chuchío, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5748227",
+    "-17.5348227",
+    "-63.1356469",
+    "-63.0956469"
+   ]
+  }
+ ],
+ "Juan Pablo II, Santa Cruz, Bolivia": [
+  {
+   "place_id": 12447401,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 4053043845,
+   "lat": "-17.7338658",
+   "lon": "-63.1808663",
+   "category": "place",
+   "type": "neighbourhood",
+   "place_rank": 24,
+   "importance": 0.08006424429694053,
+   "addresstype": "neighbourhood",
+   "name": "Juan Pablo II",
+   "display_name": "Juan Pablo II, Municipio Santa Cruz de la Sierra, Provincia Andrés Ibáñez, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.7438658",
+    "-17.7238658",
+    "-63.1908663",
+    "-63.1708663"
+   ]
+  }
+ ],
+ "Urbanizacion Juan Pablo, Bolivia": [
+  {
+   "place_id": 308707654,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 886675561,
+   "lat": "8.6091231",
+   "lon": "-70.1979198",
+   "category": "highway",
+   "type": "tertiary",
+   "place_rank": 26,
+   "importance": 0.05338760585946437,
+   "addresstype": "tertiary",
+   "name": "Avenida Ciudad Bolivia",
+   "display_name": "Avenida Ciudad Bolivia, Florentino, Parroquia Ramón Ignacio Méndez, Municipio Barinas, Barinas, 5201, Venezuela",
+   "boundingbox": [
+    "8.6090809",
+    "8.6091653",
+    "-70.1979474",
+    "-70.1978923"
+   ]
+  }
+ ],
+ "Las Barreras, Warnes, Bolivia": [
+  {
+   "place_id": 12442107,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 103105012,
+   "lat": "-17.4484608",
+   "lon": "-63.1774187",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Las Barreras",
+   "display_name": "Las Barreras, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.4573537",
+    "-17.4398320",
+    "-63.1827712",
+    "-63.1716925"
+   ]
+  },
+  {
+   "place_id": 12488119,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 4572574910,
+   "lat": "-17.4492439",
+   "lon": "-63.1789623",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Las Barreras",
+   "display_name": "Las Barreras, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.4692439",
+    "-17.4292439",
+    "-63.1989623",
+    "-63.1589623"
+   ]
+  }
+ ],
+ "El Naranjal, Warnes, Bolivia": [
+  {
+   "place_id": 12336994,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 292694143,
+   "lat": "-17.3895060",
+   "lon": "-63.1845381",
+   "category": "aeroway",
+   "type": "runway",
+   "place_rank": 30,
+   "importance": 4.351644159604818e-05,
+   "addresstype": "aeroway",
+   "name": "El Naranjal",
+   "display_name": "El Naranjal, RN4: Vía Santa Cruz-Montero-Guabira, Naranjal, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.3928290",
+    "-17.3861831",
+    "-63.1893678",
+    "-63.1797084"
+   ]
+  }
+ ],
+ "Azuzaqui, Bolivia": [
+  {
+   "place_id": 12455917,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 4572556491,
+   "lat": "-17.4313098",
+   "lon": "-63.1593013",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Azusaqui",
+   "display_name": "Azusaqui, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.4513098",
+    "-17.4113098",
+    "-63.1793013",
+    "-63.1393013"
+   ]
+  }
+ ],
+ "Tocomechi, Bolivia": [
+  {
+   "place_id": 12380592,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 139634474,
+   "lat": "-17.7798359",
+   "lon": "-63.2024650",
+   "category": "highway",
+   "type": "residential",
+   "place_rank": 26,
+   "importance": 0.05339757763027386,
+   "addresstype": "residential",
+   "name": "Calle Tocomechi",
+   "display_name": "Calle Tocomechi, Villa San Luis, Piraí, Municipio Santa Cruz de la Sierra, Provincia Andrés Ibáñez, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.7798523",
+    "-17.7797241",
+    "-63.2038771",
+    "-63.2010554"
+   ]
+  },
+  {
+   "place_id": 4112907,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 243633699,
+   "lat": "-16.4738228",
+   "lon": "-68.2068445",
+   "category": "highway",
+   "type": "residential",
+   "place_rank": 26,
+   "importance": 0.0533868490119783,
+   "addresstype": "residential",
+   "name": "Calle Tocomechi",
+   "display_name": "Calle Tocomechi, Nueva Asunción Unidad Vecinal 2, Villa Ingenio, Distrito 5, El Alto, Provincia Pedro Domingo Murillo, La Paz, Bolivia",
+   "boundingbox": [
+    "-16.4740175",
+    "-16.4736281",
+    "-68.2072285",
+    "-68.2064606"
+   ]
+  },
+  {
+   "place_id": 12429554,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 250535888,
+   "lat": "-17.5167632",
+   "lon": "-63.1667187",
+   "category": "highway",
+   "type": "residential",
+   "place_rank": 26,
+   "importance": 0.05337684977492939,
+   "addresstype": "residential",
+   "name": "Calle Tocomechi",
+   "display_name": "Calle Tocomechi, Warnes, Centro, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.5177980",
+    "-17.5157232",
+    "-63.1671942",
+    "-63.1662317"
+   ]
+  }
+ ],
+ "Los Chacos, Warnes, Bolivia": [
+  {
+   "place_id": 12456096,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "node",
+   "osm_id": 5202811639,
+   "lat": "-17.2910228",
+   "lon": "-63.0175483",
+   "category": "place",
+   "type": "village",
+   "place_rank": 19,
+   "importance": 0.14671018310826273,
+   "addresstype": "village",
+   "name": "Los Chacos",
+   "display_name": "Los Chacos, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.3110228",
+    "-17.2710228",
+    "-63.0375483",
+    "-62.9975483"
+   ]
+  },
+  {
+   "place_id": 12460524,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 461782165,
+   "lat": "-17.2915721",
+   "lon": "-63.0185149",
+   "category": "landuse",
+   "type": "residential",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "residential",
+   "name": "Los Chacos",
+   "display_name": "Los Chacos, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.2945177",
+    "-17.2890454",
+    "-63.0217396",
+    "-63.0146081"
+   ]
+  }
+ ],
+ "Juan Latino, Warnes, Bolivia": [
+  {
+   "place_id": 12517643,
+   "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+   "osm_type": "way",
+   "osm_id": 462142282,
+   "lat": "-17.4394787",
+   "lon": "-63.2185364",
+   "category": "landuse",
+   "type": "residential",
+   "place_rank": 24,
+   "importance": 0.08004351644159606,
+   "addresstype": "residential",
+   "name": "Juan Latino",
+   "display_name": "Juan Latino, Municipio Warnes, Provincia Warnes, Santa Cruz, Bolivia",
+   "boundingbox": [
+    "-17.4564222",
+    "-17.4263202",
+    "-63.2306579",
+    "-63.2064529"
+   ]
+  }
+ ]
+}

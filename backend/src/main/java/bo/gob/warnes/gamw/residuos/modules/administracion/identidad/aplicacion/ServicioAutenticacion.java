@@ -108,10 +108,17 @@ public class ServicioAutenticacion {
         return sesion(usuario, estado(usuarioId));
     }
 
-    /** Cierre de una sesión temporal: revoca la credencial de primer acceso en todos los tokens emitidos. */
+    /**
+     * Cierre de sesión. V30: revoca el token que lo solicita (jti) hasta su expiración, sin afectar otras sesiones del usuario.
+     * Una sesión temporal de primer acceso revoca además la credencial en todos los tokens emitidos (V26).
+     */
     @Transactional
-    public void cerrar(UUID usuarioId) {
+    public void cerrar(UUID usuarioId, UUID jti, Instant expiraEn) {
         if (jdbc == null) return;
+        if (jti != null && expiraEn != null) {
+            jdbc.update("INSERT INTO token_acceso_revocado(jti,usuario_id,expira_en) VALUES (?,?,?) ON CONFLICT (jti) DO NOTHING",
+                    jti, usuarioId, java.sql.Timestamp.from(expiraEn));
+        }
         jdbc.update("UPDATE usuario SET version_credencial=version_credencial+1 WHERE id=? AND cambio_contrasena_requerido", usuarioId);
     }
 

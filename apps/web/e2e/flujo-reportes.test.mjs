@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio } from './navegacion.mjs';
+import { seleccionarReferencia } from './interfaz.mjs';
+import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio, cerrarSesion, esperarSesion } from './navegacion.mjs';
 
 // Únicamente vía ReportesServicioNavegadorIT. CU-30 (corte descriptivo): recuentos de registros conservados con filtros por fecha de servicio y
 // empresa; cero consultado frente a acceso no permitido; sin porcentajes, cumplimiento, exportación ni escrituras. A2/A4 sin acceso (D1).
@@ -17,9 +18,13 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
   const errores = [];
   page.on('pageerror', x => errores.push(x.name));
   const escrituras = [], reportes = [];
+  let atendidas = 0;
+  page.on('requestfinished', r => { if (new URL(r.url()).pathname.endsWith('/api/reportes-servicio/resumen')) atendidas++; });
+  page.on('requestfailed', r => { if (new URL(r.url()).pathname.endsWith('/api/reportes-servicio/resumen')) atendidas++; });
   page.on('request', r => {
     const ruta = new URL(r.url()).pathname;
-    if (r.method() !== 'GET' && ruta.startsWith('/api/') && !ruta.endsWith('/autenticacion/login')) escrituras.push(`${r.method()} ${ruta}`);
+    // Ingreso y cierre de sesión (revocación en servidor) no son escrituras del dominio del reporte.
+    if (r.method() !== 'GET' && ruta.startsWith('/api/') && !['/api/autenticacion/login', '/api/autenticacion/cierre'].includes(ruta)) escrituras.push(`${r.method()} ${ruta}`);
     if (ruta.endsWith('/api/reportes-servicio/resumen')) reportes.push(r.url());
   });
   const ingresar = async nombre => {
@@ -29,25 +34,28 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await esperarSesion(page);
     return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Consultar reportes descriptivos del servicio' }).click();
     await page.getByRole('heading', { name: 'Reportes descriptivos del servicio' }).waitFor();
+    await page.getByText('Consulta descriptiva y recuentos por fuente', {exact:true}).click();
   };
-  const salir = async () => {
-    await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
-    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
-    await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
-  };
+  const salir = () => cerrarSesion(page);
   const filtros = () => page.getByRole('form', { name: 'Filtros del reporte' });
   const generar = async (desde, hasta, empresa = '') => {
     await filtros().getByLabel('Desde').fill(desde);
     await filtros().getByLabel('Hasta').fill(hasta);
-    await filtros().getByLabel('Empresa (ID)').fill(empresa);
+    // La empresa se elige de las referencias del historial autorizado (sin escribir identificadores).
+    if (empresa) {
+      const grupo = filtros().locator('details').filter({ has: page.locator('summary', { hasText: 'Filtrar por empresa' }) }).first();
+      if ((await grupo.getAttribute('open')) === null) await grupo.locator('summary').first().click();
+      await grupo.getByRole('status').filter({ hasText: 'Cargando referencias' }).waitFor({ state: 'detached' }).catch(() => undefined);
+      // Buscador del selector por el nombre visible del fixture («Reportes sintética <prefijo>»); se elige la empresa exacta por su identidad.
+      await seleccionarReferencia(filtros(), 'Empresa', { value: empresa, buscar: empresa.slice(0, 8) });
+    }
     const respuesta = page.waitForResponse(r => r.url().includes('/api/reportes-servicio/resumen'));
     await filtros().getByRole('button', { name: 'Generar reporte' }).click();
     return (await respuesta).status();
@@ -61,11 +69,14 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
     await ingresar(d.completo);
     await abrir();
     // Validación previa: rango contradictorio, sin petición.
+    // El panel principal ya consultó sus propios recuentos: se cuentan solo las consultas de esta vista.
+    for (let i = 0; i < 50 && atendidas < reportes.length; i++) await page.waitForTimeout(100);
+    const previas = reportes.length;
     await filtros().getByLabel('Desde').fill('2026-03-31');
     await filtros().getByLabel('Hasta').fill('2026-03-01');
     await filtros().getByRole('button', { name: 'Generar reporte' }).click();
     await page.getByRole('alert').filter({ hasText: 'Rango de fechas contradictorio' }).waitFor();
-    assert.equal(reportes.length, 0, 'Rango inválido: no se consulta.');
+    assert.equal(reportes.length, previas, 'Rango inválido: no se consulta.');
 
     // CA-30-01/02: filtros de fecha de servicio y empresa; recuentos de cada fuente.
     assert.equal(await generar('2026-03-01', '2026-03-31', d.empresa), 200);
@@ -86,8 +97,9 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
     assert.match(await page.getByRole('list', { name: 'Limitaciones' }).innerText(), /sin porcentajes, cumplimiento/);
     assert.equal(await page.getByText('%', { exact: false }).count(), 0, 'Sin porcentajes.');
 
-    // CA-30-04: cero consultado (empresa sin jornadas) no es «sin datos».
-    assert.equal(await generar('2026-03-01', '2026-03-31', d.empresaVacia), 200);
+    // CA-30-04: cero consultado no es «sin datos». Una empresa sin jornadas no figura en el historial que alimenta el
+    // selector, así que el cero se obtiene con la misma empresa en un rango sin jornadas.
+    assert.equal(await generar('2025-01-01', '2025-01-31', d.empresa), 200);
     await page.locator('tr[data-recuento="jornadas"]').waitFor();
     assert.equal(await cantidad('jornadas'), '0');
     assert.equal(await estado('jornadas'), 'Cero registros (consultado)');
@@ -122,7 +134,7 @@ test('CU-30: reporte descriptivo por la interfaz real con JWT y permisos municip
     assert.equal((await contexto.cookies()).length, 0);
   } catch (fallo) {
     console.log(`DIAG fallo: ${String(fallo?.message ?? fallo).split('\n')[0].slice(0, 300)}`);
-    console.log(`DIAG url: ${page.url()}`);
+    console.log(`DIAG url: ${page.url()} · escrituras: ${escrituras.join(', ')}`);
     console.log(`DIAG texto: ${(await page.locator('main').innerText().catch(() => 'sin main')).replace(/\s+/g, ' ').slice(0, 900)}`);
     throw fallo;
   } finally {

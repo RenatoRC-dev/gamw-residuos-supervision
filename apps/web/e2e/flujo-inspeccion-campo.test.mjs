@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { elegirJornadaPaginada } from './paginacion.mjs';
+import { irA } from './navegacion.mjs';
 
 // Únicamente vía InspeccionCampoNavegadorIT. CU-20 (A3): registro de inspección en la interfaz real con JWT. Fecha futura rechazada y
 // corregible, 503 sin falso éxito con reintento de la MISMA solicitud, una sola inspección, sin resultado de fiscalización; un lector con
@@ -28,12 +28,15 @@ test('CU-20: A3 registra una inspección (rechazo, 503 y reintento) y el lector 
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Registrar inspección y fiscalizar jornada' }).click();
-    await elegirJornadaPaginada(page, 'Jornada', 'Página siguiente', d.jornada);
+    await page.getByRole('heading', { name: 'Inspección y fiscalización municipal', exact: true }).waitFor();
+    // Expediente por enlace directo y pestaña «Inspecciones» (el directorio filtra por fecha de servicio).
+    await irA(page, `/fiscalizacion?jornada=${d.jornada}`);
+    await page.getByRole('tab', { name: /^Inspecciones/ }).click();
     await page.getByRole('heading', { name: 'Inspecciones conservadas', exact: true }).waitFor();
   };
   const alerta = async texto => {
@@ -78,12 +81,14 @@ test('CU-20: A3 registra una inspección (rechazo, 503 y reintento) y el lector 
     await articulos().first().waitFor();
     assert.equal(await articulos().count(), 1);
     const articulo = await articulos().first().innerText();
-    assert.ok(articulo.includes(`Inspector ${d.inspectorId}`) && articulo.includes('Coordenadas declaradas: -10.75, 20.25'), articulo);
+    // Autoría por atributo de datos (sin UUID visible); coordenadas declaradas en formato latitud, longitud.
+    assert.equal(await articulos().first().getAttribute('data-inspector'), d.inspectorId, 'Inspector atribuido por el servidor.');
+    assert.ok(!articulo.includes(d.inspectorId) && articulo.includes('Coordenadas declaradas: 20.250000, -10.750000'), articulo);
     assert.equal(cuerpos.length, 3);
     assert.ok(solicitud(cuerpos[0]) && new Set(cuerpos.map(solicitud)).size === 1, 'Ningún intento persistió antes: se reutiliza la misma solicitud.');
     assert.equal(await page.getByRole('heading', { name: 'Resultado humano registrado' }).count(), 0, 'La inspección no crea resultado.');
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
 

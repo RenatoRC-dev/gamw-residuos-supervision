@@ -9,9 +9,17 @@ export interface PosicionConocida {
 export interface JornadaMonitoreada {
   contexto: JornadaTrayectoria; vehiculoId: string; placa: string; inicioRegistrado: string;
   ultimaPosicion: PosicionConocida | null; rutaReferencia: LineString;
+  responsable?: string | null;
 }
 export interface VistaMonitoreo {
   consultadoEn: string; umbralAntiguedadSegundos: number; jornadas: JornadaMonitoreada[]; siguiente: number | null;
+}
+/** Una posición actual por vehículo: jornada abierta con la captura más reciente (o inicio más reciente sin GPS). */
+export function unaPorVehiculo(jornadas: JornadaMonitoreada[]): JornadaMonitoreada[] {
+  const marca = (j: JornadaMonitoreada) => Date.parse(j.ultimaPosicion?.capturadoEn ?? j.inicioRegistrado);
+  const m = new Map<string, JornadaMonitoreada>();
+  for (const j of jornadas) { const a = m.get(j.vehiculoId); if (!a || marca(j) > marca(a)) m.set(j.vehiculoId, j); }
+  return [...m.values()];
 }
 export class ErrorMonitoreo extends Error {
   constructor(public readonly estado: number) {

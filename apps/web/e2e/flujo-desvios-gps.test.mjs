@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { irA, esperarSinAutorizacion, estadoApi, sinEnlaceEnInicio, esComprobacionDeAcceso } from './navegacion.mjs';
+import { abrirParametros } from './revisionGps.mjs';
 
 // Únicamente vía DesviosDetencionesNavegadorIT. CU-19 (A3): separaciones respecto de la RutaVersion histórica y detenciones CANDIDATAS, con JWT y permiso
 // municipal GPS_DESVIOS_REVISAR. Umbrales provisionales explícitos. Nada de esto es fraude, vehículo detenido, recolección omitida, sanción ni cumplimiento.
@@ -17,7 +18,8 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
   const errores = [];
   page.on('pageerror', x => errores.push(x.name));
   const mutaciones = [];
-  page.on('request', r => { if (r.method() !== 'GET' && !r.url().endsWith('/api/autenticacion/login')) mutaciones.push(`${r.method()} ${r.url()}`); });
+  // Ingreso y cierre de sesión (revocación en servidor) no son escrituras de la revisión.
+  page.on('request', r => { if (r.method() !== 'GET' && !/\/api\/autenticacion\/(login|cierre)$/.test(r.url())) mutaciones.push(`${r.method()} ${r.url()}`); });
   const ingresar = async nombre => {
     await page.getByLabel('Nombre de usuario', { exact: true }).fill(nombre);
     await page.getByLabel('Contraseña', { exact: true }).fill(d.clave);
@@ -25,14 +27,15 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     const respuesta = await login;
     assert.equal(respuesta.status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
     return (await respuesta.json()).tokenAcceso;
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
     await page.getByRole('link', { name: 'Revisar evidencia GPS' }).click();
     await page.getByRole('heading', { name: 'Revisión técnica de evidencia GPS' }).waitFor();
-    await page.getByLabel('Revisión').selectOption('desvios');
+    await page.locator('form.ct-formulario-revision select').first().selectOption('desvios'); // «Revisión»: único select del formulario
+    await abrirParametros(page); // umbrales provisionales en sección plegable
   };
   const revisar = async jornada => {
     if (!(await page.getByLabel('Referencia de jornada').isVisible())) await page.getByText('Diagn\u00f3stico de la referencia', {exact:true}).click();
@@ -58,18 +61,20 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     for (const e of await page.locator('tbody tr').evaluateAll(rs => rs.map(r => r.dataset.estado))) assert.equal(e, 'POR_REVISAR');
     const fila = t => page.locator(`tbody tr[data-tipo="${t}"]`);
     const detencion = fila('DETENCION_CANDIDATA');
-    await detencion.getByText('200 s', { exact: false }).waitFor();
-    await detencion.getByText(`${d.detencion.desde}`, { exact: false }).waitFor();
-    await detencion.getByText(`${d.detencion.hasta}`, { exact: false }).waitFor();
+    await detencion.getByText('3 min 20 s', { exact: false }).waitFor(); // 200 s en formato legible
+    // Instantes exactos como atributos de datos (la interfaz los muestra en hora de Bolivia).
+    assert.equal(Date.parse(await detencion.getAttribute('data-desde')), Date.parse(d.detencion.desde));
+    assert.equal(Date.parse(await detencion.getAttribute('data-hasta')), Date.parse(d.detencion.hasta));
     await detencion.getByText('no prueba camión detenido', { exact: false }).waitFor();
     await fila('DESVIO_CANDIDATO').getByText('no tramo recorrido ni incumplimiento', { exact: false }).waitFor();
     assert.equal(await fila('SEPARACION_INDETERMINADA_POR_PRECISION').count(), 2, 'Precisión reportada vuelve incierta la separación.');
-    await page.getByText(`RutaVersion ${d.versionHistorica}`, { exact: false }).waitFor();
+    assert.equal(await page.locator('section[aria-label="Resultado técnico de revisión"]').getAttribute('data-ruta-version'), d.versionHistorica, 'Separación respecto de la RutaVersion histórica.');
     // H-08: contexto de incidencias solo con el permiso existente CORRECTIVA_CONSULTAR; este revisor no lo tiene.
-    await page.getByText('Sin permiso de consulta correctiva (CORRECTIVA_CONSULTAR): no se muestran incidencias de la jornada.').waitFor();
+    await page.getByText('Su cuenta no puede consultar incidencias: no se muestran las de esta jornada.').waitFor();
     assert.equal(await page.getByText(d.incidencia, { exact: false }).count(), 0, 'Sin permiso: la incidencia no se expone.');
-    const cuerpo = (await page.locator('main').innerText()).replace(/no prueba camión detenido|no son sanciones, fraude comprobado ni cumplimiento|no tramo recorrido ni incumplimiento|no certifica integridad, presencia del camión ni cumplimiento/gi, '');
-    assert.ok(!/fraude|vehículo detenido|camión detenido|recolección omitida|sanci|\bcumple\b|incumpl/i.test(cuerpo), 'Sin veredictos automáticos.');
+    const cuerpo = (await page.locator('main').innerText()).replace(/no prueba camión detenido|no son sanciones, fraude comprobado ni cumplimiento|no tramo recorrido ni incumplimiento|no certifica integridad, presencia del camión ni cumplimiento|No son sanciones ni determinación de cumplimiento/gi, '');
+    const veredicto = /fraude|vehículo detenido|camión detenido|recolección omitida|sanci|\bcumple\b|incumpl/i.exec(cuerpo);
+    assert.ok(!veredicto, `Sin veredictos automáticos: «${veredicto?.[0]}» en «${cuerpo.slice(Math.max(0, (veredicto?.index ?? 0) - 80), (veredicto?.index ?? 0) + 40)}».`);
 
     // ---- Cero candidatos ----
     assert.equal(await revisar(d.j.sinCandidatos), 200);
@@ -101,13 +106,16 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
 
     // ================= Revisor con CORRECTIVA_CONSULTAR: ve el contexto, sin asociación causal =================
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await ingresar(d.revisorContexto);
     await abrir();
     assert.equal(await revisar(d.j.principal), 200);
     const contextoIncidencias = page.getByRole('region', { name: 'Incidencias registradas de la jornada' });
-    await contextoIncidencias.getByText(`Hecho: ${d.incidenciaOcurrida}`, { exact: false }).waitFor();
+    // El hecho se muestra en hora de Bolivia; el instante exacto se conserva como atributo de datos.
+    const hecho = contextoIncidencias.locator('li[data-ocurrida]').filter({ hasText: 'Hecho: ' }).first();
+    await hecho.waitFor();
+    assert.equal(Date.parse(await hecho.getAttribute('data-ocurrida')), Date.parse(d.incidenciaOcurrida));
     await contextoIncidencias.getByText(d.incidencia, { exact: false }).waitFor();
     await contextoIncidencias.getByText('no se asocian automáticamente a las señales ni explican, justifican o excusan una separación o detención', { exact: false }).waitFor();
     assert.deepEqual(await tipos(), d.esperados, 'El contexto no modifica ni suprime señales.');
@@ -119,7 +127,7 @@ test('CU-19: A3 revisa separaciones y detenciones candidatas sin dictaminar; A4 
     // ================= A4 y cuenta sin permiso =================
     for (const nombre of [d.operador, d.sinPermiso]) {
       await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-      await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+      await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
       await page.getByRole('button', { name: 'Cerrar sesión' }).click();
       const token = await ingresar(nombre);
       // UX-02: sin entrada de navegación; la URL directa muestra la página 403 sin formulario ni datos.

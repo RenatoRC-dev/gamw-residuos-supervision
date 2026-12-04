@@ -25,7 +25,7 @@ export function accesoLocalDesarrollo() {
     && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(apiConfig.baseUrl, window.location.href).hostname);
 }
 
-export async function requestJson<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function requestJson<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal, archivo = false): Promise<T> {
   const actual = acceso, token = actual?.token;
   const local = !token && accesoLocalDesarrollo();
   if (!token && !local) throw new Error('Inicie sesión institucional o configure explícitamente el acceso local de desarrollo.');
@@ -48,8 +48,10 @@ export async function requestJson<T>(path: string, method = 'GET', body?: unknow
       : response.status >= 500 ? 'El servicio no está disponible. Sus cambios no se han confirmado; intente nuevamente.'
       : 'No se pudo completar la solicitud. Revise los datos e intente nuevamente.'));
   }
-  const datos = await response.json() as T;
+  const datos = (archivo ? await response.blob() : await response.json()) as T;
   if (actual !== acceso || controlador.signal.aborted) throw new Error('La sesión cambió; respuesta descartada.');
   return datos;
   } finally { signal?.removeEventListener('abort', abortar); actual?.controlador.signal.removeEventListener('abort', abortar); }
 }
+/** Descarga autenticada: comparte revocación de sesión, errores y cancelación con las consultas. */
+export const requestArchivo = (path: string, signal?: AbortSignal) => requestJson<Blob>(path, 'GET', undefined, signal, true);

@@ -27,7 +27,7 @@ test('CU-22: A4 responde (409 corregible, 503 y red reintentables) sin duplicar 
     const login = page.waitForResponse(r => r.url().endsWith('/api/autenticacion/login'));
     await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
     assert.equal((await login).status(), 200);
-    await page.getByRole('heading', { name: 'Usuario autenticado', exact: true }).waitFor();
+    await page.getByRole('heading', { name: /^(Usuario autenticado|Panel principal)$/ }).first().waitFor();
   };
   const abrir = async () => {
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -54,8 +54,8 @@ test('CU-22: A4 responde (409 corregible, 503 y red reintentables) sin duplicar 
     // ================= Operador A4 con concesión de su periodo =================
     await ingresar(d.operador);
     await abrir();
-    await page.locator(`option[value="${d.accion}"]`).waitFor({ state: 'attached', timeout: 20000 });
-    await seleccionarReferencia(page, 'Solicitud correctiva', d.accion);
+    // Directorio único: la fila conserva la identidad exacta como atributo de datos y abre el detalle junto a la lista.
+    await page.locator(`tr[data-accion="${d.accion}"]`).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 20000 });
     await page.getByText(d.descripcionAccion, { exact: true }).waitFor();
     await page.getByText('Sin respuesta empresarial registrada.').waitFor();
     await form.waitFor();
@@ -85,13 +85,15 @@ test('CU-22: A4 responde (409 corregible, 503 y red reintentables) sin duplicar 
     await boton('Reintentar misma respuesta').click();
     await page.getByText('Respuesta registrada. No equivale a verificación municipal.').waitFor();
     await page.getByText(`Bloqueo retirado y comunicado ${d.marca}`, { exact: true }).waitFor();
-    await page.getByText(`Autor ${d.operadorId} · comunicada`, { exact: false }).waitFor();
+    // Autoría atribuida por el servidor a la cuenta del operador; se verifica por atributo de datos (sin UUID visible).
+    await page.locator(`article[data-autor="${d.operadorId}"]`).filter({ hasText: `Bloqueo retirado y comunicado ${d.marca}` }).filter({ hasText: 'Comunicada' }).waitFor();
+    assert.ok(!(await page.locator('main').innerText()).includes(d.operadorId), 'Autor sin identificador técnico visible.');
     await page.getByText('Sin verificación; la atención no se declara validada automáticamente.').waitFor();
     assert.equal(cuerpos.length, 4);
     assert.notEqual(solicitud(cuerpos[0]), solicitud(cuerpos[1]), 'Tras un rechazo definitivo se usa una solicitud nueva.');
     assert.ok(solicitud(cuerpos[1]) === solicitud(cuerpos[2]) && solicitud(cuerpos[2]) === solicitud(cuerpos[3]), 'Tras resultados inciertos se reintenta la misma solicitud.');
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
-    await page.getByRole('link', { name: 'Autenticarse en GAMW' }).click();
+    await page.locator('.menu-sesion-boton').click(); // Con sesión, el cierre está en el menú de cuenta.
     await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await page.getByRole('button', { name: 'Ingresar', exact: true }).waitFor();
 
@@ -99,7 +101,7 @@ test('CU-22: A4 responde (409 corregible, 503 y red reintentables) sin duplicar 
     await ingresar(d.otro);
     await abrir();
     await page.getByText('No hay acciones disponibles en los periodos expresamente concedidos.').waitFor();
-    assert.equal(await page.locator(`option[value="${d.accion}"]`).count(), 0);
+    assert.equal(await page.locator(`option[value="${d.accion}"], input[value="${d.accion}"]`).count(), 0);
 
     assert.equal(cuerpos.length, 4, 'El otro operador no envía nada.');
     assert.deepEqual(errores, [], 'Sin errores de página.');
